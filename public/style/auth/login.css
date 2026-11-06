@@ -1,0 +1,40 @@
+ body {
+     font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+     background-color: #f8fafc;
+ }
+
+ .brand-panel {
+     background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+     position: relative;
+     overflow: hidden;
+ }
+
+ .brand-panel::before {
+     content: "";
+     position: absolute;
+     width: 400px;
+     height: 400px;
+     background: rgba(51, 177, 216, 0.15);
+     border-radius: 50%;
+     top: -100px;
+     right: -100px;
+     filter: blur(80px);
+ }
+
+ .form-control:focus {
+     border-color: #33b1d8;
+     box-shadow: 0 0 0 0.25rem rgba(51, 177, 216, 0.15);
+ }
+
+ .card-custom {
+     border: none;
+     border-radius: 1rem;
+ }
+
+ .form-control, .forgot-password{
+    font-size: 0.85rem;
+ }
+
+ .invalid-feedback {
+    font-size: 0.75rem;
+ }
