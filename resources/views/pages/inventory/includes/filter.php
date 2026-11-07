@@ -3,7 +3,7 @@
         <input type="hidden" name="category" id="categoryInput" value="<?= htmlspecialchars($selectedCategory ?? '') ?>">
 
         <div class="dropdown">
-            <button class="btn btn-light border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none d-flex align-items-center justify-content-center position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Filter by Category" style="height: 38px;">
+            <button class="btn btn-white border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none d-flex align-items-center justify-content-center position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Filter by Category" style="height: 38px;">
                <i class="bi bi-filter text-dark fs-5"></i>
                 <?php if (!empty($selectedCategory)): ?>
                     <span class="position-absolute top-0 start-100 translate-middle p-1 bg-primary border border-light rounded-circle" style="width: 8px; height: 8px;"></span>
@@ -39,15 +39,15 @@
             </div>
         </div>
 
-        <div class="flex-grow-1" style="max-width: 500px;">
+        <div class="flex-grow-1" style="max-width: 800px;">
             <div class="input-group">
-                <span class="input-group-text bg-light border-end-0 border-subtle text-muted ps-3"><i class="bi bi-search"></i></span>
-                <input type="search" name="search" class="form-control bg-light border-start-0 border-subtle ps-0 shadow-none" placeholder="Search by name or SKU..." value="<?= htmlspecialchars($search ?? '') ?>" autofocus>
+                <span class="input-group-text bg-white border-end-0 border-subtle text-muted ps-3"><i class="bi bi-search"></i></span>
+                <input type="search" name="search" class="form-control form-control-sm bg-white border-start-0 border-subtle ps-0 shadow-none" placeholder="Search by name or SKU..." value="<?= htmlspecialchars($search ?? '') ?>" autofocus>
             </div>
         </div>
 
         <div class="dropdown">
-            <button class="btn btn-light border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="height: 38px; font-size: 0.875rem;">
+            <button class="btn btn-white border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="height: 38px; font-size: 0.875rem;">
                 <i class="bi bi-calendar2-fill text-dark"></i>
                 <span class="text-dark fw-medium" id="dateRangeDisplay">
                     <?php if (!empty($dateFrom) || !empty($dateTo)): ?>
@@ -98,7 +98,7 @@
 
         <div class="ms-auto">
             <div class="dropdown" onclick="event.stopPropagation();">
-                <button class="btn btn-light border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Export Options" style="height: 38px;">
+                <button class="btn btn-white border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Export Options" style="height: 38px;">
                     <i class="bi bi-three-dots-vertical"></i>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 py-2">
