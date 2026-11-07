@@ -33,7 +33,6 @@ body {
     padding: 2rem;
 }
 
-/* Sidebar */
 .app-sidebar {
     width: 260px;
     background-color: var(--sidebar-bg);
@@ -183,7 +182,6 @@ body {
     align-items: center;
 }
 
-/* User Card */
 .user-avatar {
     width: 32px;
     height: 32px;

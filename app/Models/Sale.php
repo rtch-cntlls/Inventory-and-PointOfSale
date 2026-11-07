@@ -8,7 +8,7 @@ class Sale {
     }
 
     public function getTotalRevenue(): float {
-        $result = $this->db->query("SELECT SUM(Subtotal) FROM sale_item")->fetchColumn();
+        $result = $this->db->query("SELECT SUM(Total_Amount) FROM sales")->fetchColumn();
         return (float) ($result ?? 0.00);
     }
 

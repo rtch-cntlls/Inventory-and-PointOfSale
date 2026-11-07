@@ -10,7 +10,7 @@
         <div class="sidebar-title">Overview</div>
         <ul class="nav-list">
             <li class="nav-item-custom">
-                <a class="nav-link-custom nav-link-active" href="/dashboard">
+                <a class="nav-link-custom" href="/dashboard">
                     <i class="bi bi-shop-window"></i>
                     Dashboard
                 </a>
