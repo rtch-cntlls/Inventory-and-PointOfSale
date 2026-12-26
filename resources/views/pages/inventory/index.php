@@ -40,8 +40,11 @@
                                         <i class="bi <?= $statusIcon ?>" style="font-size: 0.65rem;"></i> <?= $statusText ?>
                                     </span>
                                 </td>
-                                <td class="text-end px-4">
+                               <td class="text-end px-4">
                                     <div class="d-inline-flex gap-1">
+                                        <a href="/inventory?id=<?= $row['Product_ID'] ?>&action=show" class="btn btn-sm btn-light border border-subtle text-dark px-2 py-1 d-inline-flex align-items-center gap-1 fw-medium" title="Show Details">
+                                            <i class="bi bi-eye"></i> <span>Details</span>
+                                        </a>
                                         <a href="/inventory?id=<?= $row['Product_ID'] ?>&action=productModal" class="btn btn-sm btn-light border border-subtle text-dark px-2 py-1 d-inline-flex align-items-center gap-1 fw-medium" title="Replenish Stock">
                                             <i class="bi bi-plus-lg"></i> <span class="stock">Add Stock</span>
                                         </a>

@@ -12,6 +12,21 @@ $showModal = false;
 $sold = 0;
 $debt = 0;
 
+if (isset($_GET['action']) && $_GET['action'] === 'show' && isset($_GET['id'])) {
+    $id = (int)$_GET['id'];
+    $product = $productModel->findByIdWithStats($id);
+    
+    if (!$product) {
+        header("Location: /inventory");
+        exit();
+    }
+
+    $pageTitle = "Product Details - Store Portal";
+    $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/show.php');
+    require_once __DIR__ . '/../../resources/views/layouts/app.php';
+    exit();
+}
+
 if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])) {
     $productIdToDelete = (int)$_GET['id'];
     if ($productModel->delete($productIdToDelete)) {
