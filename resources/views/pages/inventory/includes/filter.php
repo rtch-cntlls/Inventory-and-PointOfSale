@@ -1,199 +1,223 @@
-<div class="mb-4">
-    <form method="GET" action="" id="filterForm" class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="hidden" name="category" id="categoryInput" value="<?= htmlspecialchars($selectedCategory ?? '') ?>">
+<?php
+$hasCategory = !empty($selectedCategory);
+$hasDateFrom = !empty($dateFrom);
+$hasDateTo   = !empty($dateTo);
+$hasDate     = $hasDateFrom || $hasDateTo;
 
+if ($hasDate) {
+    $fromLabel = $hasDateFrom ? date('M d, Y', strtotime((string) $dateFrom)) : 'Start';
+    $toLabel   = $hasDateTo ? date('M d, Y', strtotime((string) $dateTo)) : 'End';
+    $rangeText = $fromLabel . ' - ' . $toLabel;
+} else {
+    $rangeText = 'Date range';
+}
+?>
+
+<div class="filter-bar mb-4">
+    <form method="GET" action="/inventory" id="inventoryFilterForm" class="d-flex flex-wrap align-items-center gap-2">
+        <input type="hidden" name="category" id="categoryInput" value="<?php echo htmlspecialchars((string) ($selectedCategory ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" name="date_from" id="dateFromInput" value="<?php echo htmlspecialchars((string) ($dateFrom ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" name="date_to" id="dateToInput" value="<?php echo htmlspecialchars((string) ($dateTo ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+
+        <!-- Category Dropdown -->
         <div class="dropdown">
-            <button class="btn btn-white border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none d-flex align-items-center justify-content-center position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Filter by Category" style="height: 38px;">
-               <i class="bi bi-filter text-dark fs-5"></i>
-                <?php if (!empty($selectedCategory)): ?>
-                    <span class="position-absolute top-0 start-100 translate-middle p-1 bg-primary border border-light rounded-circle" style="width: 8px; height: 8px;"></span>
+            <button
+                type="button"
+                class="btn filter-trigger rounded-3 d-inline-flex align-items-center gap-2 position-relative <?php echo $hasCategory ? 'is-active' : ''; ?>"
+                data-bs-toggle="dropdown"
+                data-bs-auto-close="outside"
+                aria-expanded="false"
+            >
+                <i class="bi bi-funnel-fill"></i>
+                <span><?php echo $hasCategory ? htmlspecialchars((string) $selectedCategory) : 'Category'; ?></span>
+                <i class="bi bi-chevron-down filter-chevron"></i>
+                <?php if ($hasCategory): ?>
+                    <span class="filter-dot" aria-hidden="true"></span>
                 <?php endif; ?>
             </button>
-            
-            <div class="dropdown-menu shadow-sm border border-subtle rounded-3 p-2" style="min-width: 220px; max-height: 280px; overflow-y: auto;" onclick="event.stopPropagation();">
-                <div class="px-2 py-1 mb-1 d-flex align-items-center justify-content-between border-bottom border-subtle">
-                    <span class="text-uppercase text-muted fw-bold" style="font-size: 0.65rem; letter-spacing: 0.05em;">Categories</span>
-                    <?php if (!empty($selectedCategory)): ?>
-                        <a href="#" onclick="selectCategory('')" class="text-danger text-decoration-none fw-medium" style="font-size: 0.7rem;">Reset</a>
+
+            <div class="dropdown-menu filter-menu rounded-3 p-2">
+                <div class="d-flex align-items-center justify-content-between px-2 py-2 border-bottom mb-1">
+                    <span class="filter-menu-label text-uppercase fw-semibold text-muted">Categories</span>
+                    <?php if ($hasCategory): ?>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" data-category-select="">
+                            Reset
+                        </button>
                     <?php endif; ?>
                 </div>
 
-                <div class="d-flex flex-column gap-1">
-                    <a class="dropdown-item py-1 px-2 rounded-2 small d-flex align-items-center justify-content-between <?= empty($selectedCategory) ? 'fw-semibold text-primary bg-light' : 'text-dark' ?>" href="#" onclick="selectCategory('')">
+                <div class="filter-menu-list d-flex flex-column gap-1">
+                    <button
+                        type="button"
+                        class="dropdown-item filter-option rounded-3 d-flex align-items-center justify-content-between <?php echo !$hasCategory ? 'is-selected' : ''; ?>"
+                        data-category-select=""
+                    >
                         <span>All Categories</span>
-                        <?php if (empty($selectedCategory)): ?>
-                            <i class="bi bi-check2 text-primary fs-6"></i>
-                        <?php endif; ?>
-                    </a>
-                    
-                    <?php foreach ($categories as $cat): ?>
-                        <?php $isActive = (($selectedCategory ?? '') == $cat['Category_Name']); ?>
-                        <a class="dropdown-item py-1 px-2 rounded-2 small d-flex align-items-center justify-content-between <?= $isActive ? 'fw-semibold text-primary bg-light' : 'text-dark' ?>" href="#" onclick="selectCategory('<?= htmlspecialchars($cat['Category_Name'], ENT_QUOTES) ?>')">
-                            <span class="text-truncate" style="max-width: 160px;"><?= htmlspecialchars($cat['Category_Name']) ?></span>
-                            <?php if ($isActive): ?>
-                                <i class="bi bi-check2 text-primary fs-6"></i>
-                            <?php endif; ?>
-                        </a>
+                        <?php if (!$hasCategory): ?><i class="bi bi-check2"></i><?php endif; ?>
+                    </button>
+
+                    <?php foreach ($categories ?? [] as $cat): ?>
+                        <?php
+                        $catName  = (string) ($cat['Category_Name'] ?? '');
+                        $isActive = ($hasCategory && $selectedCategory === $catName);
+                        ?>
+                        <button
+                            type="button"
+                            class="dropdown-item filter-option rounded-3 d-flex align-items-center justify-content-between <?php echo $isActive ? 'is-selected' : ''; ?>"
+                            data-category-select="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
+                        >
+                            <span class="text-truncate"><?php echo htmlspecialchars($catName); ?></span>
+                            <?php if ($isActive): ?><i class="bi bi-check2"></i><?php endif; ?>
+                        </button>
                     <?php endforeach; ?>
                 </div>
             </div>
         </div>
 
-        <div class="flex-grow-1" style="max-width: 800px;">
+        <!-- Search Input -->
+        <div class="filter-search flex-grow-1">
             <div class="input-group">
-                <span class="input-group-text bg-white border-end-0 border-subtle text-muted ps-3"><i class="bi bi-search"></i></span>
-                <input type="search" name="search" class="form-control form-control-sm bg-white border-start-0 border-subtle ps-0 shadow-none" placeholder="Search by name or SKU..." value="<?= htmlspecialchars($search ?? '') ?>" autofocus>
+                <span class="input-group-text filter-search-addon rounded-start-3">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input
+                    type="search"
+                    name="search"
+                    class="form-control filter-search-input rounded-end-3 shadow-none"
+                    placeholder="Search products by name or SKU..."
+                    value="<?php echo htmlspecialchars((string) ($search ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                    autocomplete="off"
+                >
             </div>
         </div>
 
+        <!-- Dual-Month Date Range Picker -->
         <div class="dropdown">
-            <button class="btn btn-white border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="height: 38px; font-size: 0.875rem;">
-                <i class="bi bi-calendar2-fill text-dark"></i>
-                <span class="text-dark fw-medium" id="dateRangeDisplay">
-                    <?php if (!empty($dateFrom) || !empty($dateTo)): ?>
-                        <?= !empty($dateFrom) ? date("M d, Y", strtotime($dateFrom)) : 'Start' ?> – <?= !empty($dateTo) ? date("M d, Y", strtotime($dateTo)) : 'End' ?>
-                    <?php else: ?>
-                        Select Date Range
-                    <?php endif; ?>
-                </span>
-                <i class="bi bi-chevron-down text-muted" style="font-size: 0.75rem;"></i>
+            <button
+                type="button"
+                class="btn filter-trigger rounded-3 d-inline-flex align-items-center gap-2 <?php echo $hasDate ? 'is-active' : ''; ?>"
+                data-bs-toggle="dropdown"
+                data-bs-auto-close="outside"
+                aria-expanded="false"
+            >
+                <i class="bi bi-calendar-fill"></i>
+                <span id="dateRangeDisplay"><?php echo htmlspecialchars($rangeText); ?></span>
+                <i class="bi bi-chevron-down filter-chevron"></i>
             </button>
 
-            <div class="dropdown-menu dropdown-menu-end shadow-lg border border-subtle rounded-3 p-3" style="width: 600px;" onclick="event.stopPropagation();">
-                <div class="row g-3">
-                    <input type="hidden" name="date_from" id="dateFromInput" value="<?= htmlspecialchars($dateFrom ?? '') ?>">
-                    <input type="hidden" name="date_to" id="dateToInput" value="<?= htmlspecialchars($dateTo ?? '') ?>">
+            <div class="dropdown-menu dropdown-menu-end range-panel rounded-3 p-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                    <div class="d-flex flex-wrap gap-1" role="group" aria-label="Quick date presets">
+                        <button type="button" class="btn btn-sm range-preset rounded-2" data-preset="7">7d</button>
+                        <button type="button" class="btn btn-sm range-preset rounded-2" data-preset="15">15d</button>
+                        <button type="button" class="btn btn-sm range-preset rounded-2" data-preset="30">30d</button>
+                        <button type="button" class="btn btn-sm range-preset rounded-2" data-preset="month">This Month</button>
+                    </div>
+                    <span class="small text-muted" id="rangeSelectionHint">Select start and end</span>
+                </div>
 
-                    <div class="col-md-6 border-end border-subtle pe-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="fw-bold text-dark fs-7" id="startMonthTitle">Start Date</span>
-                            <div class="btn-group">
-                                <button type="button" class="btn btn-sm btn-light border border-subtle py-0 px-1 text-dark" style="font-size: 0.7rem;" onclick="changeMonth(-1, 'start')"><i class="bi bi-chevron-left"></i></button>
-                                <button type="button" class="btn btn-sm btn-light border border-subtle py-0 px-1 text-dark" style="font-size: 0.7rem;" onclick="changeMonth(1, 'start')"><i class="bi bi-chevron-right"></i></button>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="range-calendar-box rounded-3 p-3">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="fw-semibold text-dark small" id="startMonthTitle">Start Date</span>
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn range-nav-btn rounded-start-2" data-calendar-nav="-1" data-calendar-type="start" aria-label="Previous start month">
+                                        <i class="bi bi-chevron-left"></i>
+                                    </button>
+                                    <button type="button" class="btn range-nav-btn rounded-end-2" data-calendar-nav="1" data-calendar-type="start" aria-label="Next start month">
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                        <div class="table-responsive" id="startCalendarContainer">
+                            <div id="startCalendarContainer"></div>
                         </div>
                     </div>
 
-                    <div class="col-md-6 ps-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="fw-bold text-dark fs-7" id="endMonthTitle">End Date</span>
-                            <div class="btn-group">
-                                <button type="button" class="btn btn-sm btn-light border border-subtle py-0 px-1 text-dark" style="font-size: 0.7rem;" onclick="changeMonth(-1, 'end')"><i class="bi bi-chevron-left"></i></button>
-                                <button type="button" class="btn btn-sm btn-light border border-subtle py-0 px-1 text-dark" style="font-size: 0.7rem;" onclick="changeMonth(1, 'end')"><i class="bi bi-chevron-right"></i></button>
+                    <div class="col-md-6">
+                        <div class="range-calendar-box rounded-3 p-3">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="fw-semibold text-dark small" id="endMonthTitle">End Date</span>
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn range-nav-btn rounded-start-2" data-calendar-nav="-1" data-calendar-type="end" aria-label="Previous end month">
+                                        <i class="bi bi-chevron-left"></i>
+                                    </button>
+                                    <button type="button" class="btn range-nav-btn rounded-end-2" data-calendar-nav="1" data-calendar-type="end" aria-label="Next end month">
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                        <div class="table-responsive" id="endCalendarContainer">
+                            <div id="endCalendarContainer"></div>
                         </div>
                     </div>
                 </div>
 
-                <div class="d-flex gap-2 border-top pt-3 mt-3">
-                    <a href="/inventory" class="btn btn-light border border-subtle btn-sm w-50 fw-medium text-dark py-1.5 text-center text-decoration-none" style="font-size: 0.8125rem;">Clear</a>
-                    <button type="submit" class="btn btn-dark btn-sm w-50 fw-medium shadow-xs py-1.5" style="font-size: 0.8125rem;">Apply Range</button>
+                <div class="d-flex align-items-center justify-content-between gap-2 pt-3 mt-3 border-top">
+                    <button type="button" class="btn btn-sm filter-trigger rounded-3 px-3" id="clearDateRangeBtn">
+                        Clear dates
+                    </button>
+                    <button type="submit" class="btn btn-sm btn-dark rounded-3 px-4 fw-medium">
+                        Apply range
+                    </button>
                 </div>
             </div>
         </div>
 
+        <!-- Export Menu -->
         <div class="ms-auto">
-            <div class="dropdown" onclick="event.stopPropagation();">
-                <button class="btn btn-white border border-subtle text-secondary px-3 py-2 rounded-2 shadow-none" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Export Options" style="height: 38px;">
-                    <i class="bi bi-three-dots-vertical"></i>
+            <div class="dropdown">
+                <button
+                    type="button"
+                    class="btn filter-trigger rounded-3 d-inline-flex align-items-center gap-2"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    title="Export inventory"
+                >
+                    <i class="bi bi-cloud-arrow-down-fill"></i>
+                    <span class="d-none d-sm-inline">Export</span>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 py-2">
-                    <li><h6 class="dropdown-header text-uppercase fs-8 fw-bold">Export Data</h6></li>
-                    <li><a class="dropdown-item py-1 small text-dark" href="/inventory/export?type=csv"><i class="bi bi-file-earmark-excel me-2 text-success"></i> Export as CSV</a></li>
-                    <li><a class="dropdown-item py-1 small text-dark" href="/inventory/export?type=pdf"><i class="bi bi-file-earmark-pdf me-2 text-danger"></i> Export as PDF</a></li>
+                <ul class="dropdown-menu dropdown-menu-end filter-menu rounded-3 p-2">
+                    <li class="px-2 py-1">
+                        <span class="filter-menu-label text-uppercase fw-semibold text-muted">Export Data</span>
+                    </li>
+                    <li>
+                        <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2" href="/inventory/export?type=csv">
+                            <i class="bi bi-filetype-csv text-success"></i>
+                            <span>Export as CSV</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2" href="/inventory/export?type=pdf">
+                            <i class="bi bi-filetype-pdf text-danger"></i>
+                            <span>Export as PDF</span>
+                        </a>
+                    </li>
                 </ul>
             </div>
         </div>
-
     </form>
+
+    <?php if ($hasCategory || $hasDate || !empty($search)): ?>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+            <span class="small text-muted">Active filters:</span>
+            <?php if ($hasCategory): ?>
+                <span class="badge filter-chip rounded-pill fw-medium">
+                    Category: <?php echo htmlspecialchars((string) $selectedCategory); ?>
+                </span>
+            <?php endif; ?>
+            <?php if ($hasDate): ?>
+                <span class="badge filter-chip rounded-pill fw-medium">
+                    Range: <?php echo htmlspecialchars($rangeText); ?>
+                </span>
+            <?php endif; ?>
+            <?php if (!empty($search)): ?>
+                <span class="badge filter-chip rounded-pill fw-medium">
+                    Search: "<?php echo htmlspecialchars((string) $search); ?>"
+                </span>
+            <?php endif; ?>
+            <a href="/inventory" class="small text-decoration-none fw-medium text-danger ms-1">
+                Clear all
+            </a>
+        </div>
+    <?php endif; ?>
 </div>
-
-<script>
-    let currentStartDate = document.getElementById('dateFromInput').value ? new Date(document.getElementById('dateFromInput').value) : new Date();
-    let currentEndDate = document.getElementById('dateToInput').value ? new Date(document.getElementById('dateToInput').value) : new Date();
-
-    function renderCalendars() {
-        renderCalendarGrid(currentStartDate, 'startCalendarContainer', 'startMonthTitle', 'start');
-        renderCalendarGrid(currentEndDate, 'endCalendarContainer', 'endMonthTitle', 'end');
-    }
-
-    function renderCalendarGrid(dateObj, containerId, titleId, type) {
-        let year = dateObj.getFullYear();
-        let month = dateObj.getMonth();
-        
-        const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-        document.getElementById(titleId).innerText = monthNames[month] + " " + year;
-
-        let firstDay = new Date(year, month, 1).getDay();
-        let numDays = new Date(year, month + 1, 0).getDate();
-
-        let html = "<table class='table table-borderless text-center mb-0' style='font-size: 0.75rem;'>";
-        html += "<thead class='text-muted' style='font-size: 0.6rem;'><tr><th class='text-danger py-1'>Su</th><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th class='text-primary py-1'>Sa</th></tr></thead><tbody>";
-
-        let dayCount = 1;
-        for (let i = 0; i < 6; i++) {
-            html += "<tr>";
-            for (let j = 0; j < 7; j++) {
-                if (i === 0 && j < firstDay) {
-                    html += "<td></td>";
-                } else if (dayCount <= numDays) {
-                    let formattedMonth = String(month + 1).padStart(2, '0');
-                    let formattedDay = String(dayCount).padStart(2, '0');
-                    let dateString = `${year}-${formattedMonth}-${formattedDay}`;
-
-                    let activeVal = type === 'start' ? document.getElementById('dateFromInput').value : document.getElementById('dateToInput').value;
-                    let isSelected = (dateString === activeVal);
-                    let btnClass = isSelected ? "bg-dark text-white fw-bold shadow-xs" : "text-dark bg-light hover-bg-subtle";
-
-                    html += `<td class='p-0.5'><button type='button' class='btn btn-sm w-100 p-0 rounded-2 ${type}-date-btn ${btnClass}' data-date='${dateString}' style='height: 26px; font-size: 0.7rem;' onclick='set${type === 'start' ? 'Start' : 'End'}Date(\"${dateString}\")'>${dayCount}</button></td>`;
-                    dayCount++;
-                } else {
-                    html += "<td></td>";
-                }
-            }
-            html += "</tr>";
-            if (dayCount > numDays) break;
-        }
-        html += "</tbody></table>";
-        document.getElementById(containerId).innerHTML = html;
-    }
-
-    function changeMonth(direction, type) {
-        if (type === 'start') {
-            currentStartDate.setMonth(currentStartDate.getMonth() + direction);
-        } else {
-            currentEndDate.setMonth(currentEndDate.getMonth() + direction);
-        }
-        renderCalendars();
-    }
-
-    function selectCategory(categoryName) {
-        event.preventDefault();
-        document.getElementById('categoryInput').value = categoryName;
-        document.getElementById('filterForm').submit();
-    }
-
-    function setStartDate(dateStr) {
-        document.getElementById('dateFromInput').value = dateStr;
-        renderCalendars();
-    }
-
-    function setEndDate(dateStr) {
-        document.getElementById('dateToInput').value = dateStr;
-        renderCalendars();
-    }
-
-    document.addEventListener("DOMContentLoaded", function() {
-        renderCalendars();
-    });
-</script>
-
-<style>
-    .hover-bg-subtle:hover {
-        background-color: #e4e4e7 !important;
-    }
-</style>

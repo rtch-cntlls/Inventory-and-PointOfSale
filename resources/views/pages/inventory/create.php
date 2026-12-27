@@ -1,96 +1,237 @@
 <?php include_once __DIR__ . '/../../partials/inventory-nav.php'; ?>
 
-<div class="row justify-content-center">
-    <div class="col-lg-8">
-        <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5">
-            <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
-                <div>
-                    <h2 class="fw-bold text-dark mb-1">Add New Product</h2>
-                    <p class="text-muted small mb-0">Fill in the product details and pricing information below.</p>
+<div class="product-create-page">
+    <div class="px-4 mb-3">
+        <h4 class="widget-title fw-semibold text-dark mb-0">Add New Product</h4>
+        <p class="widget-subtitle text-muted mb-0">
+            Create a catalog entry, set unit pricing, and attach an optional photo.
+        </p>
+    </div>
+    <?php if (!empty($errors['general'])): ?>
+        <div class="alert alert-danger rounded-4 border-0 d-flex align-items-center gap-2 mb-4" role="alert">
+            <i class="bi bi-exclamation-octagon-fill"></i>
+            <span><?php echo htmlspecialchars((string) $errors['general'], ENT_QUOTES, 'UTF-8'); ?></span>
+        </div>
+    <?php endif; ?>
+
+    <form action="" method="POST" enctype="multipart/form-data" novalidate id="createProductForm">
+        <div class="row g-4 align-items-start">
+            <!-- Left Column: Core Details & Pricing -->
+            <div class="col-lg-8">
+                <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
+                    <div class="card-header widget-header bg-white border-bottom py-3 px-4">
+                        <h6 class="fw-semibold text-dark mb-0">Product Details</h6>
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-7">
+                                <label for="productName" class="form-label form-label-sm fw-medium text-dark">
+                                    Product name <span class="text-danger">*</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    id="productName"
+                                    name="name"
+                                    class="form-control product-input rounded-3 <?php echo !empty($errors['name']) ? 'is-invalid' : ''; ?>"
+                                    value="<?php echo htmlspecialchars((string) ($name ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="e.g. Wireless Barcode Scanner"
+                                    required
+                                >
+                                <?php if (!empty($errors['name'])): ?>
+                                    <div class="invalid-feedback">
+                                        <?php echo htmlspecialchars((string) $errors['name'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="col-md-5">
+                                <label for="productCategory" class="form-label form-label-sm fw-medium text-dark">
+                                    Category <span class="text-danger">*</span>
+                                </label>
+                                <select
+                                    id="productCategory"
+                                    name="category"
+                                    class="form-select product-input rounded-3 <?php echo !empty($errors['category']) ? 'is-invalid' : ''; ?>"
+                                    required
+                                >
+                                    <option value="">Select category</option>
+                                    <?php foreach ($categories ?? [] as $cat): ?>
+                                        <?php $catName = (string) ($cat['Category_Name'] ?? ''); ?>
+                                        <option
+                                            value="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
+                                            <?php echo (($category ?? '') === $catName) ? 'selected' : ''; ?>
+                                        >
+                                            <?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <?php if (!empty($errors['category'])): ?>
+                                    <div class="invalid-feedback">
+                                        <?php echo htmlspecialchars((string) $errors['category'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="productDescription" class="form-label form-label-sm fw-medium text-dark">
+                                    Description
+                                </label>
+                                <textarea
+                                    id="productDescription"
+                                    name="description"
+                                    class="form-control product-input rounded-3"
+                                    rows="4"
+                                    placeholder="Optional notes, specs, packaging details, or supplier reference..."
+                                ><?php echo htmlspecialchars((string) ($description ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <a href="/inventory" class="btn btn-outline-secondary rounded-pill px-4 btn-sm">
-                    <i class="bi bi-arrow-left me-1"></i> Back
-                </a>
+
+                <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
+                    <div class="card-header widget-header bg-white border-bottom py-3 px-4">
+                        <h6 class="fw-semibold text-dark mb-0">Pricing & Inventory</h6>
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label for="costPrice" class="form-label form-label-sm fw-medium text-dark">
+                                    Cost price <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text product-addon rounded-start-3">₱</span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        id="costPrice"
+                                        name="cost"
+                                        class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['cost']) ? 'is-invalid' : ''; ?>"
+                                        value="<?php echo htmlspecialchars((string) ($cost ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                        placeholder="0.00"
+                                        required
+                                    >
+                                    <?php if (!empty($errors['cost'])): ?>
+                                        <div class="invalid-feedback">
+                                            <?php echo htmlspecialchars((string) $errors['cost'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="sellingPrice" class="form-label form-label-sm fw-medium text-dark">
+                                    Selling price <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text product-addon rounded-start-3">₱</span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        id="sellingPrice"
+                                        name="price"
+                                        class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['price']) ? 'is-invalid' : ''; ?>"
+                                        value="<?php echo htmlspecialchars((string) ($price ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                        placeholder="0.00"
+                                        required
+                                    >
+                                    <?php if (!empty($errors['price'])): ?>
+                                        <div class="invalid-feedback">
+                                            <?php echo htmlspecialchars((string) $errors['price'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="initialStock" class="form-label form-label-sm fw-medium text-dark">
+                                    Initial stock <span class="text-danger">*</span>
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    id="initialStock"
+                                    name="stock"
+                                    class="form-control product-input rounded-3 tabular-nums <?php echo !empty($errors['stock']) ? 'is-invalid' : ''; ?>"
+                                    value="<?php echo htmlspecialchars((string) ($stock ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="0"
+                                    required
+                                >
+                                <?php if (!empty($errors['stock'])): ?>
+                                    <div class="invalid-feedback">
+                                        <?php echo htmlspecialchars((string) $errors['stock'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <?php if (!empty($errors['general'])): ?>
-                <div class="alert alert-danger rounded-3 border-0 bg-danger bg-opacity-10 text-danger mb-4" role="alert">
-                    <?= htmlspecialchars($errors['general']) ?>
-                </div>
-            <?php endif; ?>
-
-            <form action="" method="POST" enctype="multipart/form-data" novalidate>
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold small text-dark">Product Name</label>
-                        <input type="text" name="name" class="form-control bg-light <?= !empty($errors['name']) ? 'is-invalid' : '' ?>" value="<?= htmlspecialchars($name ?? '') ?>" placeholder="Enter product name" required>
-                        <?php if (!empty($errors['name'])): ?>
-                            <div class="invalid-feedback"><?= $errors['name'] ?></div>
-                        <?php endif; ?>
+            <!-- Right Column: Media Upload & Live Margin Preview -->
+            <div class="col-lg-4">
+                <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
+                    <div class="card-header widget-header bg-white border-bottom py-3 px-4">
+                        <h6 class="fw-semibold text-dark mb-0">Product Media</h6>
                     </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold small text-dark">Category</label>
-                        <select name="category" class="form-select bg-light <?= !empty($errors['category']) ? 'is-invalid' : '' ?>" required>
-                            <option value="">Select Category</option>
-                            <?php foreach ($categories as $cat): ?>
-                                <option value="<?= htmlspecialchars($cat['Category_Name']) ?>" <?= (($category ?? '') == $cat['Category_Name']) ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($cat['Category_Name']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?php if (!empty($errors['category'])): ?>
-                            <div class="invalid-feedback"><?= $errors['category'] ?></div>
-                        <?php endif; ?>
-                    </div>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small text-dark">Cost Price (₱)</label>
-                        <input type="number" step="0.01" name="cost" class="form-control bg-light <?= !empty($errors['cost']) ? 'is-invalid' : '' ?>" value="<?= htmlspecialchars($cost ?? '') ?>" placeholder="0.00" required>
-                        <?php if (!empty($errors['cost'])): ?>
-                            <div class="invalid-feedback"><?= $errors['cost'] ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small text-dark">Selling Price (₱)</label>
-                        <input type="number" step="0.01" name="price" class="form-control bg-light <?= !empty($errors['price']) ? 'is-invalid' : '' ?>" value="<?= htmlspecialchars($price ?? '') ?>" placeholder="0.00" required>
-                        <?php if (!empty($errors['price'])): ?>
-                            <div class="invalid-feedback"><?= $errors['price'] ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold small text-dark">Initial Stock Qty</label>
-                        <input type="number" name="stock" class="form-control bg-light <?= !empty($errors['stock']) ? 'is-invalid' : '' ?>" value="<?= htmlspecialchars($stock ?? '') ?>" placeholder="0" required>
-                        <?php if (!empty($errors['stock'])): ?>
-                            <div class="invalid-feedback"><?= $errors['stock'] ?></div>
+                    <div class="card-body p-4">
+                        <label for="productImage" class="upload-dropzone rounded-4 d-flex flex-column align-items-center justify-content-center text-center p-4 cursor-pointer <?php echo !empty($errors['pimg']) ? 'is-invalid' : ''; ?>">
+                            <div class="upload-preview-box rounded-3 mb-3 d-flex align-items-center justify-content-center overflow-hidden" id="uploadPreviewBox">
+                                <i class="bi bi-image fs-3 text-muted" id="uploadPlaceholderIcon"></i>
+                                <img src="" alt="Preview" class="upload-preview-img d-none" id="uploadPreviewImg">
+                            </div>
+                            <span class="fw-medium text-dark small mb-1" id="uploadFileLabel">
+                                Click to upload an image
+                            </span>
+                            <span class="text-muted upload-hint">
+                                PNG, JPG, or WEBP recommended
+                            </span>
+                            <input
+                                type="file"
+                                id="productImage"
+                                name="pimg"
+                                accept="image/*"
+                                class="d-none"
+                            >
+                        </label>
+                        <?php if (!empty($errors['pimg'])): ?>
+                            <div class="text-danger small mt-2">
+                                <?php echo htmlspecialchars((string) $errors['pimg'], ENT_QUOTES, 'UTF-8'); ?>
+                            </div>
                         <?php endif; ?>
                     </div>
                 </div>
 
-                <div class="mb-4">
-                    <label class="form-label fw-semibold small text-dark">Description</label>
-                    <textarea name="description" class="form-control bg-light" rows="3" placeholder="Optional product description..."><?= htmlspecialchars($description ?? '') ?></textarea>
+                <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
+                    <div class="card-header widget-header bg-white border-bottom py-3 px-4">
+                        <h6 class="fw-semibold text-dark mb-0">Pricing Summary</h6>
+                    </div>
+                    <div class="card-body p-4 d-flex flex-column gap-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <span class="text-muted small">Unit margin</span>
+                            <span class="fw-semibold text-dark tabular-nums" id="previewMargin">₱0.00</span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between">
+                            <span class="text-muted small">Markup</span>
+                            <span class="badge widget-pill rounded-pill fw-semibold tabular-nums" id="previewMarkup">0.0%</span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between pt-3 border-top">
+                            <span class="text-muted small">Initial stock value</span>
+                            <span class="fw-semibold text-dark tabular-nums" id="previewStockValue">₱0.00</span>
+                        </div>
+                    </div>
                 </div>
 
-                <h5 class="fw-bold text-dark fs-6 mb-3 pt-2 border-top">Optional Media</h5>
-
-                <div class="mb-4">
-                    <label class="form-label fw-semibold small text-dark">Product Image</label>
-                    <input type="file" name="pimg" class="form-control bg-light <?= !empty($errors['pimg']) ? 'is-invalid' : '' ?>">
-                    <?php if (!empty($errors['pimg'])): ?>
-                        <div class="invalid-feedback"><?= $errors['pimg'] ?></div>
-                    <?php endif; ?>
+                <div class="d-flex flex-column gap-2">
+                    <button type="submit" name="add" class="btn btn-dark rounded-3 py-2 fw-semibold">
+                        <i class="bi bi-check2 me-1"></i> Save Product
+                    </button>
+                    <a href="/inventory" class="btn filter-trigger rounded-3 py-2 justify-content-center">
+                        Cancel
+                    </a>
                 </div>
-
-                <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-                    <a href="/inventory" class="btn btn-light rounded-pill px-4">Cancel</a>
-                    <button type="submit" name="add" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Save Product</button>
-                </div>
-            </form>
+            </div>
         </div>
-    </div>
+    </form>
 </div>
