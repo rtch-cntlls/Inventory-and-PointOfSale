@@ -1,85 +1,292 @@
 <?php include_once __DIR__ . '/../../partials/inventory-nav.php'; ?>
 
-<div class="row g-4">
+<?php
+$totalCategories = (int) ($totalCategories ?? (is_array($categories ?? null) ? count($categories) : 0));
+$perPage         = max(1, (int) ($perPage ?? 10));
+$currentPage     = max(1, (int) ($currentPage ?? 1));
+$totalPages      = max(1, (int) ($totalPages ?? 1));
+$offset          = max(0, (int) ($offset ?? 0));
+$showingFrom     = $totalCategories > 0 ? ($offset + 1) : 0;
+$showingTo       = $totalCategories > 0 ? min($totalCategories, $offset + count($categories ?? [])) : 0;
+
+$buildPageUrl = static function (int $page): string {
+    $params = $_GET;
+    $params['page'] = $page;
+    return '/category?' . http_build_query($params);
+};
+
+$windowStart = max(1, $currentPage - 2);
+$windowEnd   = min($totalPages, $currentPage + 2);
+?>
+
+<div class="row g-4 align-items-start"
+     data-category-page="1">
+    <!-- Left Column: Add Category Card -->
     <div class="col-lg-4">
-        <div class="card border border-subtle shadow-xs rounded-3 bg-white p-4">
-            <h5 class="fw-semibold text-dark fs-6 mb-1">Add New Category</h5>
-            <p class="text-muted small mb-4" style="font-size: 0.8125rem;">Create a new inventory category.</p>
-            
-            <?php if (!empty($errors['general'])): ?>
-                <div class="alert alert-danger rounded-3 border border-danger-subtle bg-danger-subtle text-danger small mb-3 py-2 px-3" style="font-size: 0.8125rem;">
-                    <?= htmlspecialchars($errors['general']) ?>
+        <div class="card widget-card border rounded-3 bg-white overflow-hidden">
+            <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center gap-3">
+                <div class="widget-icon widget-icon-indigo rounded-3 d-flex align-items-center justify-content-center">
+                    <i class="bi bi-grid-fill"></i>
                 </div>
-            <?php endif; ?>
+                <div>
+                    <h5 class="widget-title fw-semibold text-dark mb-0">Add New Category</h5>
+                    <p class="widget-subtitle text-muted mb-0">Create a new inventory category</p>
+                </div>
+            </div>
 
-            <form action="" method="POST" novalidate>
-                <div class="mb-4">
-                    <label class="form-label small fw-medium text-muted">Category Name</label>
-                    <input type="text" name="category" class="form-control bg-light border-subtle shadow-none <?= !empty($errors['category']) ? 'is-invalid' : '' ?>" value="<?= htmlspecialchars($categoryName ?? '') ?>" placeholder="e.g. Beverages" required autofocus>
-                    <?php if (!empty($errors['category'])): ?>
-                        <div class="invalid-feedback small"><?= $errors['category'] ?></div>
-                    <?php endif; ?>
-                </div>
+            <div class="card-body p-4">
+                <?php if (!empty($errors['general'])): ?>
+                    <div class="alert alert-danger rounded-3 border border-danger-subtle bg-danger-subtle text-danger small mb-3 py-2 px-3" role="alert">
+                        <?php echo htmlspecialchars((string) $errors['general'], ENT_QUOTES, 'UTF-8'); ?>
+                    </div>
+                <?php endif; ?>
 
-                <div class="d-flex align-items-center gap-2">
-                    <button type="submit" name="back" class="btn btn-light border border-subtle text-dark w-50 fw-medium rounded-3 py-2" style="font-size: 0.875rem;">Cancel</button>
-                    <button type="submit" name="add" class="btn btn-dark w-50 fw-medium rounded-3 py-2 shadow-xs" style="font-size: 0.875rem;">Add Category</button>
-                </div>
-            </form>
+                <form action="" method="POST" novalidate>
+                    <div class="mb-4">
+                        <label for="categoryNameInput" class="form-label small fw-medium text-dark">
+                            Category Name
+                        </label>
+                        <input type="text"
+                               id="categoryNameInput"
+                               name="category"
+                               class="form-control category-input rounded-3 <?php echo !empty($errors['category']) ? 'is-invalid' : ''; ?>"
+                               value="<?php echo htmlspecialchars((string) ($categoryName ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                               placeholder="e.g. Beverages"
+                               required
+                               autofocus>
+                        <?php if (!empty($errors['category'])): ?>
+                            <div class="invalid-feedback small">
+                                <?php echo htmlspecialchars((string) $errors['category'], ENT_QUOTES, 'UTF-8'); ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="submit"
+                                name="back"
+                                class="btn btn-sm border-0 rounded-3 w-50 py-2 fw-medium">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                                name="add"
+                                class="btn btn-sm btn-dark rounded-3 w-50 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2">
+                            <i class="bi bi-plus-lg"></i>
+                            <span>Add Category</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
+    <!-- Right Column: Category List Card -->
     <div class="col-lg-8">
-        <div class="card border border-subtle shadow-xs rounded-3 bg-white overflow-hidden">
-            <div class="card-header bg-white border-bottom border-subtle py-3 px-4 d-flex align-items-center justify-content-between">
-                <div>
-                    <h5 class="fw-semibold text-dark fs-6 mb-0">Category List</h5>
-                    <p class="text-muted small mb-0" style="font-size: 0.775rem;">Overview of all product categories.</p>
+        <div class="card widget-card border rounded-3 bg-white overflow-hidden">
+            <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="widget-icon widget-icon-sky rounded-3 d-flex align-items-center justify-content-center">
+                        <i class="bi bi-tags-fill"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h5 class="widget-title fw-semibold text-dark mb-0">Category List</h5>
+                            <span class="badge widget-count rounded-pill fw-medium tabular-nums">
+                                <?php echo $totalCategories; ?> total
+                            </span>
+                        </div>
+                        <p class="widget-subtitle text-muted mb-0">
+                            Overview of all product categories and creation logs
+                        </p>
+                    </div>
                 </div>
-                <span class="badge bg-light text-secondary border border-subtle fw-normal px-2.5 py-1">
-                    Total: <?= !empty($categories) ? count($categories) : 0 ?>
-                </span>
             </div>
+
             <div class="card-body p-0">
-                <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
-                    <table class="table table-hover align-middle mb-0" style="font-size: 0.875rem;">
-                        <thead class="bg-light text-uppercase text-muted sticky-top border-bottom" style="font-size: 0.7rem; letter-spacing: 0.03em; z-index: 10;">
-                            <tr>
-                                <th class="py-3 px-4 text-center fw-semibold" style="width: 60px;">#</th>
-                                <th class="py-3 fw-semibold">Category Name</th>
-                                <th class="py-3 text-center fw-semibold px-4" style="width: 100px;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (!empty($categories)): ?>
+                <?php if (!empty($categories)): ?>
+                    <!-- Desktop Table View -->
+                    <div class="table-responsive category-scroll d-none d-md-block">
+                        <table class="table widget-table align-middle mb-0">
+                            <thead class="sticky-top">
+                                <tr>
+                                    <th class="ps-4 text-center category-col-index">#</th>
+                                    <th>Category Name</th>
+                                    <th>Date Added</th>
+                                    <th class="pe-4 text-end category-col-actions">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
                                 <?php $count = 1; foreach ($categories as $cat): ?>
+                                    <?php
+                                    $catId      = (int) ($cat['Category_ID'] ?? 0);
+                                    $rawCatName = (string) ($cat['Category_Name'] ?? '');
+                                    $catName    = ucwords(strtolower(trim($rawCatName))) ?: 'Unnamed';
+                                    $initial    = strtoupper(mb_substr(trim($catName), 0, 1)) ?: 'C';
+                                    $rowNumber  = $offset + ($count++);
+
+                                    $rawDate    = (string) ($cat['Created_At'] ?? '');
+                                    $ts         = $rawDate !== '' ? strtotime($rawDate) : false;
+                                    $dateLabel  = $ts !== false ? date('M j, Y', $ts) : '—';
+                                    $timeLabel  = $ts !== false ? date('g:i A', $ts) : '';
+                                    ?>
                                     <tr>
-                                        <td class="px-4 text-center text-muted fw-medium" style="font-size: 0.8125rem;"><?= $count++ ?></td>
-                                        <td class="fw-semibold text-dark"><?= htmlspecialchars($cat['Category_Name']) ?></td>
-                                        <td class="text-center px-4">
-                                            <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this category?');">
-                                                <input type="hidden" name="category_id" value="<?= htmlspecialchars($cat['Category_ID']) ?>">
-                                                <button type="submit" name="delete" class="btn btn-sm btn-light border border-subtle text-danger p-1.5 rounded-2 shadow-none" title="Delete Category">
-                                                    <i class="bi bi-trash" style="font-size: 0.875rem;"></i>
+                                        <td class="ps-4 text-center text-muted fw-medium tabular-nums">
+                                            <?php echo $rowNumber; ?>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-3">
+                                                <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold">
+                                                    <?php echo htmlspecialchars($initial, ENT_QUOTES, 'UTF-8'); ?>
+                                                </div>
+                                                <span class="widget-primary-text fw-medium text-dark">
+                                                    <?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="small fw-medium text-dark tabular-nums">
+                                                <?php echo htmlspecialchars($dateLabel, ENT_QUOTES, 'UTF-8'); ?>
+                                            </div>
+                                            <?php if ($timeLabel !== ''): ?>
+                                                <div class="text-muted category-time tabular-nums">
+                                                    <?php echo htmlspecialchars($timeLabel, ENT_QUOTES, 'UTF-8'); ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="pe-4 text-end">
+                                            <form method="POST" class="d-inline js-category-delete-form">
+                                                <input type="hidden" name="category_id" value="<?php echo $catId; ?>">
+                                                <input type="hidden" name="delete" value="1">
+                                                <button type="button"
+                                                        class="btn btn-sm category-delete-btn rounded-3 px-2 py-1 inv-tip js-delete-category"
+                                                        data-tip="Delete category"
+                                                        data-category-name="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
+                                                        aria-label="Delete category">
+                                                    <i class="bi bi-trash"></i>
                                                 </button>
                                             </form>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="3" class="text-center py-5 text-muted">
-                                        <div class="py-4">
-                                            <i class="bi bi-folder2-open fs-2 text-muted opacity-50 mb-2 d-block"></i>
-                                            <h6 class="fw-semibold text-dark mb-1">No categories found</h6>
-                                            <p class="text-muted small mb-0">Get started by adding your first category on the left.</p>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Mobile Card View -->
+                    <div class="category-mobile-list d-md-none p-3 d-flex flex-column gap-3">
+                        <?php $count = 1; foreach ($categories as $cat): ?>
+                            <?php
+                            $catId      = (int) ($cat['Category_ID'] ?? 0);
+                            $rawCatName = (string) ($cat['Category_Name'] ?? '');
+                            $catName    = ucwords(strtolower(trim($rawCatName))) ?: 'Unnamed';
+                            $initial    = strtoupper(mb_substr(trim($catName), 0, 1)) ?: 'C';
+                            $rowNumber  = $offset + ($count++);
+
+                            $rawDate    = (string) ($cat['Created_At'] ?? '');
+                            $ts         = $rawDate !== '' ? strtotime($rawDate) : false;
+                            $logLabel   = $ts !== false ? date('M j, Y · g:i A', $ts) : 'No date log';
+                            ?>
+                            <div class="category-mobile-card rounded-3 border p-3 bg-white d-flex align-items-center justify-content-between gap-3">
+                                <div class="d-flex align-items-center gap-3 min-w-0">
+                                    <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold flex-shrink-0">
+                                        <?php echo htmlspecialchars($initial, ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="fw-semibold text-dark text-truncate">
+                                            <?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>
                                         </div>
-                                    </td>
-                                </tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
+                                        <div class="small text-muted tabular-nums">
+                                            #<?php echo $rowNumber; ?> &middot; <?php echo htmlspecialchars($logLabel, ENT_QUOTES, 'UTF-8'); ?>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <form method="POST" class="d-inline js-category-delete-form flex-shrink-0">
+                                    <input type="hidden" name="category_id" value="<?php echo $catId; ?>">
+                                    <input type="hidden" name="delete" value="1">
+                                    <button type="button"
+                                            class="btn btn-sm category-delete-btn rounded-3 px-2 py-2 js-delete-category"
+                                            data-category-name="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
+                                            aria-label="Delete category">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <!-- Pagination Bar -->
+                    <div class="border-top px-4 py-3 bg-white d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="small text-muted tabular-nums">
+                            Showing <span class="fw-semibold text-dark"><?php echo $showingFrom; ?></span>–<span class="fw-semibold text-dark"><?php echo $showingTo; ?></span>
+                            of <span class="fw-semibold text-dark"><?php echo $totalCategories; ?></span>
+                        </div>
+
+                        <?php if ($totalPages > 1): ?>
+                            <nav aria-label="Category pagination">
+                                <ul class="pagination pagination-sm mb-0 gap-1 category-pagination">
+                                    <li class="page-item <?php echo $currentPage <= 1 ? 'disabled' : ''; ?>">
+                                        <a class="page-link rounded-3"
+                                           href="<?php echo htmlspecialchars($buildPageUrl(max(1, $currentPage - 1)), ENT_QUOTES, 'UTF-8'); ?>"
+                                           aria-label="Previous page">
+                                            <i class="bi bi-chevron-left"></i>
+                                        </a>
+                                    </li>
+
+                                    <?php if ($windowStart > 1): ?>
+                                        <li class="page-item">
+                                            <a class="page-link rounded-3 tabular-nums"
+                                               href="<?php echo htmlspecialchars($buildPageUrl(1), ENT_QUOTES, 'UTF-8'); ?>">1</a>
+                                        </li>
+                                        <?php if ($windowStart > 2): ?>
+                                            <li class="page-item disabled"><span class="page-link border-0 bg-transparent">&hellip;</span></li>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+
+                                    <?php for ($p = $windowStart; $p <= $windowEnd; $p++): ?>
+                                        <li class="page-item <?php echo $p === $currentPage ? 'active' : ''; ?>">
+                                            <a class="page-link rounded-3 tabular-nums"
+                                               href="<?php echo htmlspecialchars($buildPageUrl($p), ENT_QUOTES, 'UTF-8'); ?>">
+                                                <?php echo $p; ?>
+                                            </a>
+                                        </li>
+                                    <?php endfor; ?>
+
+                                    <?php if ($windowEnd < $totalPages): ?>
+                                        <?php if ($windowEnd < $totalPages - 1): ?>
+                                            <li class="page-item disabled"><span class="page-link border-0 bg-transparent">&hellip;</span></li>
+                                        <?php endif; ?>
+                                        <li class="page-item">
+                                            <a class="page-link rounded-3 tabular-nums"
+                                               href="<?php echo htmlspecialchars($buildPageUrl($totalPages), ENT_QUOTES, 'UTF-8'); ?>">
+                                                <?php echo $totalPages; ?>
+                                            </a>
+                                        </li>
+                                    <?php endif; ?>
+
+                                    <li class="page-item <?php echo $currentPage >= $totalPages ? 'disabled' : ''; ?>">
+                                        <a class="page-link rounded-3"
+                                           href="<?php echo htmlspecialchars($buildPageUrl(min($totalPages, $currentPage + 1)), ENT_QUOTES, 'UTF-8'); ?>"
+                                           aria-label="Next page">
+                                            <i class="bi bi-chevron-right"></i>
+                                        </a>
+                                    </li>
+                                </ul>
+                            </nav>
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="text-center py-5 px-4">
+                        <div class="widget-empty-icon rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center">
+                            <i class="bi bi-folder2-open text-secondary"></i>
+                        </div>
+                        <div class="widget-primary-text fw-medium text-dark mb-1">
+                            No categories found
+                        </div>
+                        <p class="widget-meta-text text-muted mb-0">
+                            Get started by adding your first category on the left.
+                        </p>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>

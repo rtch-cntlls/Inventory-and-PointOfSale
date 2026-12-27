@@ -1,0 +1,56 @@
+.category-input {
+    background-color: #ffffff;
+    border: 1px solid #d4d4d8;
+    font-size: 0.9rem;
+    padding: 0.6rem 0.75rem;
+}
+
+.category-input:focus {
+    border-color: #09090b;
+    box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.08);
+}
+
+.category-scroll {
+    max-height: 480px;
+    overflow-y: auto;
+}
+
+.category-scroll thead.sticky-top {
+    z-index: 10;
+}
+
+.category-col-index {
+    width: 72px;
+}
+
+.category-col-actions {
+    width: 110px;
+}
+
+.category-delete-btn {
+    color: #dc2626;
+    background-color: #ffffff;
+    border: 1px solid #fecaca;
+    font-size: 0.85rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.category-delete-btn:hover,
+.category-delete-btn:focus-visible {
+    background-color: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+.category-mobile-list {
+    background-color: #fafafa;
+}
+
+.category-mobile-card {
+    border-color: #e4e4e7;
+    box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
+}
+
+.category-time {
+    font-size: 0.75rem;
+}

@@ -8,6 +8,17 @@ $categoryModel = new Category($pdo);
 $errors = [];
 $categoryName = '';
 
+$perPage     = 10;
+$currentPage = max(1, (int) ($_GET['page'] ?? 1));
+
+$buildCategoryRedirect = static function (int $page): string {
+    $query = http_build_query([
+        'route' => 'category',
+        'page'  => $page,
+    ]);
+    return '/category?' . $query;
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['back'])) {
         header("Location: /inventory");
@@ -15,54 +26,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (isset($_POST['add'])) {
-        $categoryName = trim($_POST['category'] ?? '');
+        $categoryName = trim((string) ($_POST['category'] ?? ''));
 
-        if (empty($categoryName)) {
+        if ($categoryName === '') {
             $errors['category'] = "Category Name is required.";
         }
 
-        $imageCategory = '';
-        if (isset($_FILES['cimg']) && $_FILES['cimg']['error'] === UPLOAD_ERR_OK) {
-            $fileTmpPath = $_FILES['cimg']['tmp_name'];
-            $fileName = $_FILES['cimg']['name'];
-            $uploadDir = __DIR__ . '/../../public/uploads/';
-
-            if (!file_exists($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
-
-            $newFileName = uniqid('cat_') . '_' . basename($fileName);
-            $destPath = $uploadDir . $newFileName;
-
-            if (move_uploaded_file($fileTmpPath, $destPath)) {
-                $imageCategory = $newFileName;
-            } else {
-                $errors['cimg'] = "Failed to upload category image.";
-            }
-        }
-
         if (empty($errors)) {
-            $success = $categoryModel->create($categoryName, $imageCategory);
-            if ($success) {
-                header("Location: /inventory/categories");
-                exit();
-            } else {
+            try {
+                if ($categoryModel->create($categoryName)) {
+                    header("Location: " . $buildCategoryRedirect(1));
+                    exit();
+                }
                 $errors['general'] = "Failed to save category to database.";
+            } catch (PDOException $e) {
+                if ((int) $e->getCode() === 23000) {
+                    $errors['category'] = "That category already exists.";
+                } else {
+                    $errors['general'] = "Failed to save category to database.";
+                }
             }
         }
     }
 
     if (isset($_POST['delete'])) {
-        $categoryId = (int)($_POST['category_id'] ?? 0);
+        $categoryId = (int) ($_POST['category_id'] ?? 0);
         if ($categoryId > 0) {
             $categoryModel->delete($categoryId);
-            header("Location: /inventory/category");
+
+            $remainingTotal = $categoryModel->countAll();
+            $maxPageAfter   = max(1, (int) ceil($remainingTotal / $perPage));
+            $targetPage     = min($currentPage, $maxPageAfter);
+
+            header("Location: " . $buildCategoryRedirect($targetPage));
             exit();
         }
     }
 }
 
-$categories = $categoryModel->getAll();
+$totalCategories = $categoryModel->countAll();
+$totalPages      = max(1, (int) ceil($totalCategories / $perPage));
+if ($currentPage > $totalPages) {
+    $currentPage = $totalPages;
+}
+
+$offset     = ($currentPage - 1) * $perPage;
+$categories = $categoryModel->getPaginated($perPage, $offset);
 
 $pageTitle = "Category Management - Store Portal";
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/category.php');
