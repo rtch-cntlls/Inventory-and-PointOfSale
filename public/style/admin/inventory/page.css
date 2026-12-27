@@ -443,9 +443,6 @@
 }
 
 /* Backward-compatible aliases for stock replenishment markup */
-.stock-modal-backdrop {
-    composes: admin-modal-backdrop;
-}
 
 .stock-modal-dialog {
     --modal-max-width: 500px;
