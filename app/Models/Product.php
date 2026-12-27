@@ -11,40 +11,88 @@ class Product {
         return (int) $this->db->query("SELECT COUNT(*) FROM product")->fetchColumn();
     }
 
-    public function getFilteredProducts(string $category = '', string $search = '', string $dateFrom = '', string $dateTo = ''): array {
-        $sql = "SELECT * FROM product WHERE 1=1";
+    private function buildFilterQuery(
+        string $category = '',
+        string $search = '',
+        string $dateFrom = '',
+        string $dateTo = ''
+    ): array {
+        $where = " WHERE 1=1";
         $params = [];
 
-        if (!empty($category)) {
-            $sql .= " AND Category = ?";
+        if ($category !== '') {
+            $where .= " AND Category = ?";
             $params[] = $category;
         }
-        if (!empty($search)) {
-            $sql .= " AND Name LIKE ?";
+        if ($search !== '') {
+            $where .= " AND Name LIKE ?";
             $params[] = "%" . $search . "%";
         }
-        if (!empty($dateFrom)) {
-            $sql .= " AND DATE(Product_ID) >= ?";
+        if ($dateFrom !== '') {
+            $where .= " AND DATE(Created_At) >= ?";
             $params[] = $dateFrom;
         }
-        if (!empty($dateTo)) {
-            $sql .= " AND DATE(Product_ID) <= ?";
+        if ($dateTo !== '') {
+            $where .= " AND DATE(Created_At) <= ?";
             $params[] = $dateTo;
         }
 
-        $sql .= " ORDER BY Product_ID DESC";
-        $stmt = $this->db->prepare($sql);
+        return [$where, $params];
+    }
+
+    public function countFilteredProducts(
+        string $category = '',
+        string $search = '',
+        string $dateFrom = '',
+        string $dateTo = ''
+    ): int {
+        [$where, $params] = $this->buildFilterQuery($category, $search, $dateFrom, $dateTo);
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM product" . $where);
         $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function getFilteredProducts(
+        string $category = '',
+        string $search = '',
+        string $dateFrom = '',
+        string $dateTo = '',
+        int $limit = 10,
+        int $offset = 0
+    ): array {
+        [$where, $params] = $this->buildFilterQuery($category, $search, $dateFrom, $dateTo);
+        $limit = max(1, $limit);
+        $offset = max(0, $offset);
+
+        $sql = "SELECT * FROM product" . $where . " ORDER BY Product_ID DESC LIMIT :limit OFFSET :offset";
+        $stmt = $this->db->prepare($sql);
+
+        foreach ($params as $index => $param) {
+            $stmt->bindValue($index + 1, $param, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
         return $stmt->fetchAll();
     }
 
+    public function findById(int $id): ?array {
+        $stmt = $this->db->prepare("SELECT * FROM product WHERE Product_ID = ?");
+        $stmt->execute([$id]);
+        return $stmt->fetch() ?: null;
+    }
+
     public function findByIdWithStats(int $id): ?array {
-        $sql = "SELECT 
-                    p.Product_ID, 
-                    p.Name AS Product_Name, 
-                    p.Stock AS Product_Stock, 
-                    p.InStock, 
-                    p.Price AS Product_Price, 
+        $sql = "SELECT
+                    p.Product_ID,
+                    p.Name AS Product_Name,
+                    p.Category,
+                    p.Description,
+                    p.Product_Img,
+                    p.Stock AS Product_Stock,
+                    p.InStock,
+                    p.Price AS Product_Price,
                     COALESCE(p.Cost_Price, 0) AS Cost_Price,
                     COALESCE(SUM(s.Qty_Sold), 0) AS Total_Quantity_Sold,
                     COALESCE(COUNT(d.Customer_Name), 0) AS Total_Debt_Count
@@ -53,7 +101,7 @@ class Product {
                 LEFT JOIN debt d ON p.Product_ID = d.Product_ID
                 WHERE p.Product_ID = ?
                 GROUP BY p.Product_ID";
-        
+
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$id]);
         return $stmt->fetch() ?: null;
@@ -64,13 +112,39 @@ class Product {
         return $stmt->execute([$stockToAdd, $stockToAdd, $profit, $id]);
     }
 
+    public function update(int $id, array $data): bool {
+        $sql = "UPDATE product
+                SET Name = ?,
+                    Category = ?,
+                    Price = ?,
+                    Cost_Price = ?,
+                    Profit = ?,
+                    Stock = ?,
+                    Product_Img = ?,
+                    Description = ?
+                WHERE Product_ID = ?";
+
+        $stmt = $this->db->prepare($sql);
+        return $stmt->execute([
+            $data['name'],
+            $data['category'],
+            $data['price'],
+            $data['cost'],
+            $data['profit'],
+            $data['stock'],
+            $data['image'],
+            $data['description'],
+            $id
+        ]);
+    }
+
     public function delete(int $id): bool {
         $stmt = $this->db->prepare("DELETE FROM product WHERE Product_ID = ?");
         return $stmt->execute([$id]);
     }
 
     public function create(array $data): bool {
-        $sql = "INSERT INTO product (Name, Category, Price, Cost_Price, Profit, Stock, InStock, Product_Img, Description) 
+        $sql = "INSERT INTO product (Name, Category, Price, Cost_Price, Profit, Stock, InStock, Product_Img, Description)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
