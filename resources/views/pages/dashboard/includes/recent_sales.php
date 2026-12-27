@@ -1,8 +1,8 @@
-<div class="card sales-card border-0 rounded-4 mb-3 bg-white overflow-hidden">
+<div class="card sales-card border rounded-3 h-100 d-flex flex-column bg-white overflow-hidden">
     <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-3">
             <div class="sales-icon rounded-3 d-flex align-items-center justify-content-center">
-                <i class="bi bi-receipt"></i>
+                <i class="bi bi-bag-check-fill"></i>
             </div>
             <div>
                 <div class="d-flex align-items-center gap-2">

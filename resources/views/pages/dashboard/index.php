@@ -29,24 +29,25 @@ $includesDir = __DIR__ . '/includes';
     </div>
 </div>
 
-
 <?php require $includesDir . '/kpi_cards.php'; ?>
 
-<div class="row g-3">
+<div class="row g-3 mb-3 align-items-stretch">
     <div class="col-xl-8">
-        <?php require $includesDir . '/recent_sales.php'; ?>
-
-        <div class="row g-3">
-            <div class="col-md-6">
-                <?php require $includesDir . '/recent_products.php'; ?>
-            </div>
-            <div class="col-md-6">
-                <?php require $includesDir . '/recent_debtors.php'; ?>
-            </div>
+        <div class="h-100">
+            <?php require $includesDir . '/recent_sales.php'; ?>
         </div>
     </div>
 
     <div class="col-xl-4">
         <?php require $includesDir . '/calendar_widget.php'; ?>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <?php require $includesDir . '/recent_products.php'; ?>
+    </div>
+    <div class="col-md-6">
+        <?php require $includesDir . '/recent_debtors.php'; ?>
     </div>
 </div>

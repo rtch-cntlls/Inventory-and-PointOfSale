@@ -11,36 +11,57 @@ $numDays  = (int) date('t', $firstDay);
 $startDay = (int) date('w', $firstDay);
 $today    = date('Y-m-d');
 $monthStr = str_pad((string) $calMonth, 2, '0', STR_PAD_LEFT);
+$isCurrentMonth = ($calMonth === (int) date('m') && $calYear === (int) date('Y'));
 ?>
-<div class="card stat-card border-0 rounded-4 p-3 bg-white h-100">
-    <div class="d-flex justify-content-between align-items-center mb-3 px-2 pt-1">
-        <div>
-            <h5 class="fw-semibold text-dark mb-0 fs-6">Calendar</h5>
-            <span class="text-muted" style="font-size: 0.75rem;"><?php echo htmlspecialchars($calLabel); ?></span>
+<div class="card widget-card border rounded-3 h-100 d-flex flex-column bg-white overflow-hidden">
+
+    <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <div class="widget-icon rounded-3 d-flex align-items-center justify-content-center">
+                <i class="bi bi-calendar-fill"></i>
+            </div>
+            <div>
+                <h5 class="widget-title fw-semibold text-dark mb-0">
+                    Calendar
+                </h5>
+                <span class="widget-subtitle text-muted">
+                    <?php echo htmlspecialchars($calLabel); ?>
+                </span>
+            </div>
         </div>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Month navigation">
-            <a href="?month=<?php echo (int) date('n', $prevTs); ?>&year=<?php echo (int) date('Y', $prevTs); ?>"
-               class="btn btn-light border rounded-start-pill px-2 text-secondary" title="Previous month">
-                <i class="bi bi-chevron-left"></i>
-            </a>
-            <a href="?month=<?php echo (int) date('n', $nextTs); ?>&year=<?php echo (int) date('Y', $nextTs); ?>"
-               class="btn btn-light border rounded-end-pill px-2 text-secondary" title="Next month">
-                <i class="bi bi-chevron-right"></i>
-            </a>
+
+        <div class="d-flex align-items-center gap-2">
+            <?php if (!$isCurrentMonth): ?>
+                <a href="?" class="btn btn-sm widget-action rounded-3 px-2 py-1 fw-medium">
+                    Today
+                </a>
+            <?php endif; ?>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Month navigation">
+                <a href="?month=<?php echo (int) date('n', $prevTs); ?>&year=<?php echo (int) date('Y', $prevTs); ?>"
+                   class="btn btn-sm widget-action rounded-start-3 px-2"
+                   title="Previous month">
+                    <i class="bi bi-chevron-left"></i>
+                </a>
+                <a href="?month=<?php echo (int) date('n', $nextTs); ?>&year=<?php echo (int) date('Y', $nextTs); ?>"
+                   class="btn btn-sm widget-action rounded-end-3 px-2"
+                   title="Next month">
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+            </div>
         </div>
     </div>
 
-    <div class="calendar-container">
-        <table class="table table-borderless text-center mb-0 bg-white" style="font-size: 0.8125rem;">
-            <thead class="text-muted" style="font-size: 0.7rem; letter-spacing: 0.02em;">
+    <div class="card-body p-4 d-flex flex-column justify-content-between">
+        <table class="table table-borderless text-center mb-0 calendar-grid">
+            <thead>
                 <tr>
-                    <th class="text-danger py-2">SUN</th>
+                    <th class="calendar-weekend py-2">SUN</th>
                     <th class="py-2">MON</th>
                     <th class="py-2">TUE</th>
                     <th class="py-2">WED</th>
                     <th class="py-2">THU</th>
                     <th class="py-2">FRI</th>
-                    <th class="text-primary py-2">SAT</th>
+                    <th class="calendar-weekend py-2">SAT</th>
                 </tr>
             </thead>
             <tbody>
@@ -51,24 +72,29 @@ $monthStr = str_pad((string) $calMonth, 2, '0', STR_PAD_LEFT);
                     <tr>
                         <?php for ($dow = 0; $dow < 7; $dow++): ?>
                             <?php if ($week === 0 && $dow < $startDay): ?>
-                                <td class="text-muted opacity-25"></td>
+                                <td><span class="calendar-day is-muted"></span></td>
                             <?php elseif ($currentDay <= $numDays): ?>
                                 <?php
                                 $dayStr      = str_pad((string) $currentDay, 2, '0', STR_PAD_LEFT);
                                 $currentDate = "{$calYear}-{$monthStr}-{$dayStr}";
                                 $isToday     = ($currentDate === $today);
-                                $cellClass   = $isToday
-                                    ? 'bg-primary text-white fw-semibold rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm'
-                                    : 'text-dark fw-normal d-inline-flex align-items-center justify-content-center';
+                                $isWeekend   = ($dow === 0 || $dow === 6);
+
+                                $dayClasses = ['calendar-day', 'money-value'];
+                                if ($isToday) {
+                                    $dayClasses[] = 'is-today';
+                                } elseif ($isWeekend) {
+                                    $dayClasses[] = 'is-weekend';
+                                }
                                 ?>
-                                <td class="py-1.5">
-                                    <span style="width: 30px; height: 30px;" class="<?php echo $cellClass; ?> mx-auto">
+                                <td>
+                                    <span class="<?php echo implode(' ', $dayClasses); ?>">
                                         <?php echo $currentDay; ?>
                                     </span>
                                 </td>
                                 <?php $currentDay++; ?>
                             <?php else: ?>
-                                <td class="text-muted opacity-25"></td>
+                                <td><span class="calendar-day is-muted"></span></td>
                             <?php endif; ?>
                         <?php endfor; ?>
                     </tr>
@@ -76,5 +102,15 @@ $monthStr = str_pad((string) $calMonth, 2, '0', STR_PAD_LEFT);
                 <?php endfor; ?>
             </tbody>
         </table>
+
+        <div class="calendar-footer mt-4 pt-3 d-flex align-items-center justify-content-between">
+            <span class="calendar-legend d-inline-flex align-items-center gap-2 text-muted">
+                <span class="calendar-dot"></span>
+                Today: <?php echo htmlspecialchars(date('M d, Y')); ?>
+            </span>
+            <span class="calendar-meta text-muted">
+                <?php echo $numDays; ?> days
+            </span>
+        </div>
     </div>
 </div>

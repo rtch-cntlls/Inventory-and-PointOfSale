@@ -1,33 +1,86 @@
-<div class="card stat-card border-0 rounded-4 h-100 bg-white overflow-hidden">
-    <div class="card-header bg-white border-bottom border-light-subtle py-3 px-4 d-flex justify-content-between align-items-center">
-        <h6 class="fw-semibold text-dark mb-0" style="font-size: 0.875rem;">Recent Products</h6>
-        <a href="/inventory" class="small text-decoration-none fw-medium text-primary">View all</a>
+<div class="card widget-card border rounded-3 h-100 bg-white overflow-hidden">
+    <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <div class="widget-icon rounded-3 d-flex align-items-center justify-content-center">
+                <i class="bi bi-box-seam-fill"></i>
+            </div>
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <h6 class="widget-title fw-semibold text-dark mb-0">
+                        Recent Products
+                    </h6>
+                    <span class="badge widget-count rounded-pill fw-medium">
+                        <?php echo count($recentProducts ?? []); ?> latest
+                    </span>
+                </div>
+                <p class="widget-subtitle text-muted mb-0">
+                    Newly added items in inventory
+                </p>
+            </div>
+        </div>
+
+        <a href="/inventory" class="btn btn-sm widget-action rounded-3 px-3 py-2 fw-medium d-inline-flex align-items-center gap-1">
+            View all
+            <i class="bi bi-arrow-up-right widget-action-icon"></i>
+        </a>
     </div>
+
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                <thead class="bg-light text-uppercase text-muted" style="font-size: 0.675rem; letter-spacing: 0.04em;">
+            <table class="table widget-table align-middle mb-0">
+                <thead>
                     <tr>
-                        <th class="py-2 px-3 fw-semibold border-bottom">Product / Category</th>
-                        <th class="py-2 px-3 fw-semibold border-bottom text-end">Price</th>
+                        <th class="ps-4">Product / Category</th>
+                        <th class="pe-4 text-end">Price</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (!empty($recentProducts)): ?>
                         <?php foreach ($recentProducts as $row): ?>
+                            <?php
+                            $productName     = (string) ($row['Product_Name'] ?? '');
+                            $productCategory = (string) ($row['Product_Category'] ?? '');
+                            $productPrice    = (float) ($row['Product_Price'] ?? 0);
+                            $initial         = strtoupper(mb_substr(trim($productName), 0, 1)) ?: 'P';
+                            ?>
                             <tr>
-                                <td class="px-3">
-                                    <div class="fw-medium text-dark"><?php echo htmlspecialchars((string) ($row['Product_Name'] ?? '')); ?></div>
-                                    <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.6875rem;">
-                                        <?php echo htmlspecialchars((string) ($row['Product_Category'] ?? '')); ?>
+                                <td class="ps-4">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold">
+                                            <?php echo htmlspecialchars($initial); ?>
+                                        </div>
+                                        <div>
+                                            <div class="widget-primary-text fw-medium text-dark">
+                                                <?php echo htmlspecialchars($productName); ?>
+                                            </div>
+                                            <?php if ($productCategory !== ''): ?>
+                                                <span class="badge widget-pill rounded-pill fw-medium mt-1">
+                                                    <?php echo htmlspecialchars($productCategory); ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="pe-4 text-end">
+                                    <span class="widget-emphasis-text fw-semibold text-dark money-value">
+                                        ₱<?php echo number_format($productPrice, 2); ?>
                                     </span>
                                 </td>
-                                <td class="px-3 text-dark fw-semibold text-end">₱<?php echo number_format((float) ($row['Product_Price'] ?? 0), 2); ?></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="2" class="text-center py-4 text-muted small">No recent products found.</td>
+                            <td colspan="2" class="text-center py-5 px-4">
+                                <div class="widget-empty-icon rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center">
+                                    <i class="bi bi-box text-secondary"></i>
+                                </div>
+                                <div class="widget-primary-text fw-medium text-dark mb-1">
+                                    No products found
+                                </div>
+                                <p class="widget-meta-text text-muted mb-0">
+                                    Items added to inventory will appear here.
+                                </p>
+                            </td>
                         </tr>
                     <?php endif; ?>
                 </tbody>

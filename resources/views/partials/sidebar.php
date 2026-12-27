@@ -6,7 +6,7 @@ $currentRoute = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
     <div class="sidebar-header">
         <a href="/dashboard" class="d-flex align-items-center gap-2 text-decoration-none">
             <div class="sidebar-logo-badge">
-                <i class="bi bi-grid-fill" style="font-size: 0.8125rem;"></i>
+                <img src="/public/img/logo.png" alt="logo" width="32" class="rounded">
             </div>
             <div class="d-flex flex-column">
                 <span class="sidebar-logo-text">ADMIN PANEL</span>
