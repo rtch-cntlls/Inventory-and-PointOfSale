@@ -65,7 +65,6 @@ $windowEnd   = min($totalPages, $currentPage + 2);
     <div class="card-body p-0">
         <?php if (!empty($products)): ?>
             <!-- Desktop Table View -->
-
             <div class="table-responsive inventory-scroll d-none d-md-block">
                 <table class="table widget-table align-middle mb-0">
                     <thead class="sticky-top">
@@ -80,38 +79,58 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                         </tr>
                     </thead>
                     <tbody>
-                        <?php $rowIndex = 0; foreach ($products as $row): ?>
+                        <?php foreach ($products as $row): ?>
                             <?php
-                            $productId   = (int) ($row['Product_ID'] ?? 0);
-                            $productName = ucwords(strtolower((string) ($row['Name'] ?? '')));
-                            $category    = (string) ($row['Category'] ?? '');
-                            $price       = (float) ($row['Price'] ?? 0);
-                            $stock       = (int) ($row['Stock'] ?? 0);
-                            $initial     = strtoupper(mb_substr(trim($productName), 0, 1)) ?: 'P';
-                            $sku         = 'PD' . (1001 + $offset + ($rowIndex++));
+                            $productId    = (int) ($row['id'] ?? 0);
+                            $sku          = (string) ($row['sku'] ?? ('PD-' . $productId));
+                            $barcode      = trim((string) ($row['barcode'] ?? ''));
+                            $brand        = trim((string) ($row['brand'] ?? ''));
+                            $unit         = (string) ($row['unit'] ?? 'pc');
+                            $packSize     = trim((string) ($row['pack_size'] ?? ''));
+                            $productName  = ucwords(strtolower((string) ($row['name'] ?? '')));
+                            $category     = (string) ($row['category_name'] ?? 'Uncategorized');
+                            $price        = (float) ($row['unit_price'] ?? 0);
+                            $stock        = (int) ($row['stock_qty'] ?? 0);
+                            $reorderLevel = (int) ($row['reorder_level'] ?? 10);
+                            $isActive     = (int) ($row['is_active'] ?? 1) === 1;
+                            $initial      = strtoupper(mb_substr(trim($productName), 0, 1)) ?: 'P';
 
                             $isOut       = ($stock <= 0);
-                            $isLow       = (!$isOut && $stock <= 10);
-                            $statusClass = $isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active');
-                            $statusIcon  = $isOut
-                                ? 'bi-exclamation-circle-fill'
-                                : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill');
-                            $statusText  = $isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock');
+                            $isLow       = (!$isOut && $stock <= $reorderLevel);
+                            $statusClass = !$isActive ? 'is-out' : ($isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active'));
+                            $statusIcon  = !$isActive
+                                ? 'bi-slash-circle-fill'
+                                : ($isOut ? 'bi-exclamation-circle-fill' : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'));
+                            $statusText  = !$isActive ? 'Inactive' : ($isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock'));
+
+                            $metaParts = array_filter([$brand, $packSize]);
                             ?>
                             <tr>
                                 <td class="ps-4">
-                                    <span class="inventory-sku text-muted fw-medium tabular-nums">
+                                    <div class="inventory-sku text-muted fw-medium tabular-nums">
                                         <?php echo htmlspecialchars($sku, ENT_QUOTES, 'UTF-8'); ?>
-                                    </span>
+                                    </div>
+                                    <?php if ($barcode !== ''): ?>
+                                        <div class="small text-muted tabular-nums">
+                                            <?php echo htmlspecialchars($barcode, ENT_QUOTES, 'UTF-8'); ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center gap-3">
-                                        <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold">
+                                        <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold flex-shrink-0">
                                             <?php echo htmlspecialchars($initial, ENT_QUOTES, 'UTF-8'); ?>
                                         </div>
-                                        <span class="widget-primary-text fw-medium text-dark">
-                                            <?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>
-                                        </span>
+                                        <div class="min-w-0">
+                                            <div class="widget-primary-text fw-medium text-dark text-truncate">
+                                                <?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>
+                                            </div>
+                                            <?php if (!empty($metaParts)): ?>
+                                                <div class="small text-muted text-truncate">
+                                                    <?php echo htmlspecialchars(implode(' · ', $metaParts), ENT_QUOTES, 'UTF-8'); ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
                                 </td>
                                 <td>
@@ -126,7 +145,7 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                 </td>
                                 <td class="text-end">
                                     <span class="fw-medium tabular-nums <?php echo $isOut ? 'text-danger' : ($isLow ? 'text-warning-emphasis' : 'text-dark'); ?>">
-                                        <?php echo number_format($stock); ?>
+                                        <?php echo number_format($stock); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?>
                                     </span>
                                 </td>
                                 <td class="text-center">
@@ -164,15 +183,13 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                                         <span>Add Stock</span>
                                                     </a>
                                                 </li>
-        
-                                                 <li>
+                                                <li>
                                                     <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
-                                                    href="/inventory?id=<?php echo $productId; ?>&action=editModal">
+                                                       href="/inventory?id=<?php echo $productId; ?>&action=editModal">
                                                         <i class="bi bi-pencil text-dark"></i>
                                                         <span>Edit Product</span>
                                                     </a>
                                                 </li>
-        
                                                 <li>
                                                     <button type="button"
                                                             class="dropdown-item filter-option inventory-menu-danger rounded-3 d-flex align-items-center gap-2 js-delete-product"
@@ -194,23 +211,26 @@ $windowEnd   = min($totalPages, $currentPage + 2);
 
             <!-- Mobile Card View -->
             <div class="inventory-mobile-list d-md-none p-3 d-flex flex-column gap-3">
-                <?php $rowIndex = 0; foreach ($products as $row): ?>
+                <?php foreach ($products as $row): ?>
                     <?php
-                    $productId   = (int) ($row['Product_ID'] ?? 0);
-                    $productName = ucwords(strtolower((string) ($row['Name'] ?? '')));
-                    $category    = (string) ($row['Category'] ?? '');
-                    $price       = (float) ($row['Price'] ?? 0);
-                    $stock       = (int) ($row['Stock'] ?? 0);
-                    $initial     = strtoupper(mb_substr(trim($productName), 0, 1)) ?: 'P';
-                    $sku         = 'PD' . (1001 + $offset + ($rowIndex++));
+                    $productId    = (int) ($row['id'] ?? 0);
+                    $sku          = (string) ($row['sku'] ?? ('PD-' . $productId));
+                    $unit         = (string) ($row['unit'] ?? 'pc');
+                    $productName  = ucwords(strtolower((string) ($row['name'] ?? '')));
+                    $category     = (string) ($row['category_name'] ?? 'Uncategorized');
+                    $price        = (float) ($row['unit_price'] ?? 0);
+                    $stock        = (int) ($row['stock_qty'] ?? 0);
+                    $reorderLevel = (int) ($row['reorder_level'] ?? 10);
+                    $isActive     = (int) ($row['is_active'] ?? 1) === 1;
+                    $initial      = strtoupper(mb_substr(trim($productName), 0, 1)) ?: 'P';
 
                     $isOut       = ($stock <= 0);
-                    $isLow       = (!$isOut && $stock <= 10);
-                    $statusClass = $isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active');
-                    $statusIcon  = $isOut
-                        ? 'bi-exclamation-circle-fill'
-                        : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill');
-                    $statusText  = $isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock');
+                    $isLow       = (!$isOut && $stock <= $reorderLevel);
+                    $statusClass = !$isActive ? 'is-out' : ($isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active'));
+                    $statusIcon  = !$isActive
+                        ? 'bi-slash-circle-fill'
+                        : ($isOut ? 'bi-exclamation-circle-fill' : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'));
+                    $statusText  = !$isActive ? 'Inactive' : ($isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock'));
                     ?>
                     <div class="inventory-mobile-card rounded-3 border p-3 bg-white">
                         <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
@@ -253,7 +273,7 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                 <div class="inventory-mobile-metric border-0 rounded-3 border p-2">
                                     <span class="text-muted d-block fw-semibold inventory-mobile-label">Stock</span>
                                     <span class="fw-semibold tabular-nums <?php echo $isOut ? 'text-danger' : ($isLow ? 'text-warning-emphasis' : 'text-dark'); ?>">
-                                        <?php echo number_format($stock); ?> units
+                                        <?php echo number_format($stock); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?>
                                     </span>
                                 </div>
                             </div>
@@ -286,7 +306,7 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                     </li>
                                     <li>
                                         <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
-                                        href="/inventory?id=<?php echo $productId; ?>&action=editModal">
+                                           href="/inventory?id=<?php echo $productId; ?>&action=editModal">
                                             <i class="bi bi-pencil text-dark"></i>
                                             <span>Edit Product</span>
                                         </a>
@@ -385,4 +405,3 @@ $windowEnd   = min($totalPages, $currentPage + 2);
 
 <?php include_once __DIR__ . '/../../pages/inventory/includes/add-stock.php'; ?>
 <?php include_once __DIR__ . '/../../pages/inventory/includes/edit-product.php'; ?>
-

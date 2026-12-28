@@ -7,8 +7,10 @@
     const costInput       = document.getElementById('costPrice');
     const priceInput      = document.getElementById('sellingPrice');
     const stockInput      = document.getElementById('initialStock');
+    const taxInput        = document.getElementById('taxRate');
     const marginEl        = document.getElementById('previewMargin');
     const markupEl        = document.getElementById('previewMarkup');
+    const taxEl           = document.getElementById('previewTax');
     const stockValueEl    = document.getElementById('previewStockValue');
 
     const fileInput       = document.getElementById('productImage');
@@ -24,13 +26,15 @@
     }
 
     function updatePricingSummary() {
-        const cost  = parseFloat(costInput?.value || '0') || 0;
-        const price = parseFloat(priceInput?.value || '0') || 0;
-        const stock = parseInt(stockInput?.value || '0', 10) || 0;
+        const cost    = parseFloat(costInput?.value || '0') || 0;
+        const price   = parseFloat(priceInput?.value || '0') || 0;
+        const stock   = Math.max(0, parseInt(stockInput?.value || '0', 10) || 0);
+        const taxRate = Math.max(0, parseFloat(taxInput?.value || '0') || 0);
 
-        const margin = price - cost;
-        const markup = cost > 0 ? ((margin / cost) * 100) : 0;
-        const value  = price * Math.max(0, stock);
+        const margin  = price - cost;
+        const markup  = cost > 0 ? ((margin / cost) * 100) : 0;
+        const unitTax = price * (taxRate / 100);
+        const value   = price * stock;
 
         if (marginEl) {
             marginEl.textContent = formatPeso(margin);
@@ -43,12 +47,16 @@
             markupEl.textContent = `${sign}${markup.toFixed(1)}%`;
         }
 
+        if (taxEl) {
+            taxEl.textContent = formatPeso(unitTax);
+        }
+
         if (stockValueEl) {
             stockValueEl.textContent = formatPeso(value);
         }
     }
 
-    [costInput, priceInput, stockInput].forEach(function (input) {
+    [costInput, priceInput, stockInput, taxInput].forEach(function (input) {
         if (input) {
             input.addEventListener('input', updatePricingSummary);
         }

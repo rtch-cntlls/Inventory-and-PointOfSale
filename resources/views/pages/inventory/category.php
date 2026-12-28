@@ -42,7 +42,7 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                 <?php endif; ?>
 
                 <form action="" method="POST" novalidate>
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label for="categoryNameInput" class="form-label small fw-medium text-dark">
                             Category Name
                         </label>
@@ -59,6 +59,29 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                 <?php echo htmlspecialchars((string) $errors['category'], ENT_QUOTES, 'UTF-8'); ?>
                             </div>
                         <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="categoryDescriptionInput" class="form-label small fw-medium text-dark">
+                            Description <span class="text-muted fw-normal">(optional)</span>
+                        </label>
+                        <textarea id="categoryDescriptionInput"
+                                  name="description"
+                                  rows="2"
+                                  class="form-control category-input rounded-3"
+                                  placeholder="Short notes for this group"><?php echo htmlspecialchars((string) ($_POST['description'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="categorySortOrderInput" class="form-label small fw-medium text-dark">
+                            Sort Order
+                        </label>
+                        <input type="number"
+                               id="categorySortOrderInput"
+                               name="sort_order"
+                               class="form-control category-input rounded-3 tabular-nums"
+                               value="<?php echo (int) ($_POST['sort_order'] ?? 0); ?>"
+                               min="0">
                     </div>
 
                     <div class="d-flex align-items-center gap-2">
@@ -117,13 +140,14 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                             <tbody>
                                 <?php $count = 1; foreach ($categories as $cat): ?>
                                     <?php
-                                    $catId      = (int) ($cat['Category_ID'] ?? 0);
-                                    $rawCatName = (string) ($cat['Category_Name'] ?? '');
+                                    $catId      = (int) ($cat['id'] ?? 0);
+                                    $rawCatName = (string) ($cat['name'] ?? '');
+                                    $catDesc    = trim((string) ($cat['description'] ?? ''));
                                     $catName    = ucwords(strtolower(trim($rawCatName))) ?: 'Unnamed';
                                     $initial    = strtoupper(mb_substr(trim($catName), 0, 1)) ?: 'C';
                                     $rowNumber  = $offset + ($count++);
 
-                                    $rawDate    = (string) ($cat['Created_At'] ?? '');
+                                    $rawDate    = (string) ($cat['created_at'] ?? '');
                                     $ts         = $rawDate !== '' ? strtotime($rawDate) : false;
                                     $dateLabel  = $ts !== false ? date('M j, Y', $ts) : '—';
                                     $timeLabel  = $ts !== false ? date('g:i A', $ts) : '';
@@ -134,12 +158,19 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                         </td>
                                         <td>
                                             <div class="d-flex align-items-center gap-3">
-                                                <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold">
+                                                <div class="widget-avatar widget-avatar-indigo rounded-2 d-flex align-items-center justify-content-center fw-semibold flex-shrink-0">
                                                     <?php echo htmlspecialchars($initial, ENT_QUOTES, 'UTF-8'); ?>
                                                 </div>
-                                                <span class="widget-primary-text fw-medium text-dark">
-                                                    <?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>
-                                                </span>
+                                                <div class="min-w-0">
+                                                    <div class="widget-primary-text fw-medium text-dark text-truncate">
+                                                        <?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>
+                                                    </div>
+                                                    <?php if ($catDesc !== ''): ?>
+                                                        <div class="small text-muted text-truncate">
+                                                            <?php echo htmlspecialchars($catDesc, ENT_QUOTES, 'UTF-8'); ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
                                             </div>
                                         </td>
                                         <td>
@@ -175,13 +206,13 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                     <div class="category-mobile-list d-md-none p-3 d-flex flex-column gap-3">
                         <?php $count = 1; foreach ($categories as $cat): ?>
                             <?php
-                            $catId      = (int) ($cat['Category_ID'] ?? 0);
-                            $rawCatName = (string) ($cat['Category_Name'] ?? '');
+                            $catId      = (int) ($cat['id'] ?? 0);
+                            $rawCatName = (string) ($cat['name'] ?? '');
                             $catName    = ucwords(strtolower(trim($rawCatName))) ?: 'Unnamed';
                             $initial    = strtoupper(mb_substr(trim($catName), 0, 1)) ?: 'C';
                             $rowNumber  = $offset + ($count++);
 
-                            $rawDate    = (string) ($cat['Created_At'] ?? '');
+                            $rawDate    = (string) ($cat['created_at'] ?? '');
                             $ts         = $rawDate !== '' ? strtotime($rawDate) : false;
                             $logLabel   = $ts !== false ? date('M j, Y · g:i A', $ts) : 'No date log';
                             ?>

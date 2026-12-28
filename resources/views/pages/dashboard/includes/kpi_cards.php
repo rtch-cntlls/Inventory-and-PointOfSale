@@ -1,13 +1,13 @@
 <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 mb-4">
     <?php foreach ($statCards ?? [] as $card): ?>
         <?php
-        $title    = (string) ($card['title'] ?? '');
-        $value    = (string) ($card['value'] ?? '0');
-        $icon     = (string) ($card['icon'] ?? 'bi-bar-chart');
-        $color    = (string) ($card['color'] ?? 'primary');
-        $subtitle = $card['subtitle'] ?? null;
-        $href     = $card['href'] ?? null;
-        $growth   = $card['growth'] ?? [];
+        $title      = (string) ($card['title'] ?? '');
+        $value      = (string) ($card['value'] ?? '0');
+        $exactValue = (string) ($card['exact_value'] ?? $value);
+        $icon       = (string) ($card['icon'] ?? 'bi-bar-chart');
+        $color      = (string) ($card['color'] ?? 'primary');
+        $subtitle   = $card['subtitle'] ?? null;
+        $growth     = $card['growth'] ?? [];
 
         $defaultEntry = $growth[7] ?? ['label' => '0.0%', 'direction' => 'flat'];
         $defaultDir   = $defaultEntry['direction'] ?? 'flat';
@@ -17,16 +17,20 @@
         ?>
         <div class="col">
             <div
-                class="card kpi-card rounded-4 border-0 bg-white h-100 position-relative"
+                class="card rounded-4 border-0 bg-white h-100"
                 data-growth="<?php echo htmlspecialchars(json_encode($growth), ENT_QUOTES, 'UTF-8'); ?>"
             >
                 <div class="card-body p-4 d-flex flex-column justify-content-between gap-3">
                     <div class="d-flex align-items-start justify-content-between gap-2">
                         <div>
-                            <p class="kpi-label text-uppercase text-secondary fw-semibold mb-1">
+                            <p class="kpi-label text-muted fw-medium mb-1">
                                 <?php echo htmlspecialchars($title); ?>
                             </p>
-                            <h3 class="kpi-value fw-bold text-dark mb-0 money-value">
+                            <h3 class="kpi-value fw-bold text-dark mb-0 money-value position-relative"
+                                style="z-index: 2;"
+                                data-bs-toggle="tooltip"
+                                data-bs-placement="top"
+                                data-bs-title="<?php echo htmlspecialchars($exactValue, ENT_QUOTES, 'UTF-8'); ?>">
                                 <?php echo htmlspecialchars($value); ?>
                             </h3>
                         </div>
@@ -48,11 +52,6 @@
                             <span class="kpi-subtitle text-muted">
                                 <?php echo htmlspecialchars((string) $subtitle); ?>
                             </span>
-                            <?php if ($href): ?>
-                                <a href="<?php echo htmlspecialchars((string) $href); ?>" class="kpi-link stretched-link text-decoration-none fw-medium text-<?php echo htmlspecialchars($color); ?>">
-                                    Open <i class="bi bi-arrow-right-short"></i>
-                                </a>
-                            <?php endif; ?>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -60,3 +59,13 @@
         </div>
     <?php endforeach; ?>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.bootstrap && bootstrap.Tooltip) {
+        document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+            bootstrap.Tooltip.getOrCreateInstance(el);
+        });
+    }
+});
+</script>

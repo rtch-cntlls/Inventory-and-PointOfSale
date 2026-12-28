@@ -1,12 +1,14 @@
 <?php if ($product !== null): ?>
 <?php
-$productId    = (int) ($product['Product_ID'] ?? 0);
-$productName  = ucwords(strtolower((string) ($product['Product_Name'] ?? 'Unnamed Product')));
-$productPrice = (float) ($product['Product_Price'] ?? 0);
-$costPrice    = (float) ($product['Cost_Price'] ?? 0);
-$currentStock = (int) ($product['Product_Stock'] ?? 0);
-$soldUnits    = (int) ($sold ?? 0);
-$debtCount    = (int) ($debt ?? 0);
+$productId    = (int) ($product['id'] ?? $product['Product_ID'] ?? 0);
+$productName  = ucwords(strtolower((string) ($product['product_name'] ?? $product['Name'] ?? 'Unnamed Product')));
+$skuCode      = trim((string) ($product['sku'] ?? ''));
+$unit         = trim((string) ($product['unit'] ?? 'pc')) ?: 'pc';
+$productPrice = (float) ($product['product_price'] ?? $product['unit_price'] ?? $product['Price'] ?? 0);
+$costPrice    = (float) ($product['cost_price'] ?? $product['Cost_Price'] ?? 0);
+$currentStock = (int) ($product['product_stock'] ?? $product['stock_qty'] ?? $product['Stock'] ?? 0);
+$soldUnits    = (int) ($sold ?? $product['total_quantity_sold'] ?? 0);
+$debtCount    = (int) ($debt ?? $product['total_debt_entries'] ?? 0);
 ?>
 <div class="admin-modal-backdrop stock-modal-backdrop"
      role="dialog"
@@ -18,8 +20,6 @@ $debtCount    = (int) ($debt ?? 0);
             <form action="/inventory" method="POST" id="stockForm">
                 <input type="hidden" name="update" value="1">
                 <input type="hidden" name="id" value="<?php echo $productId; ?>">
-                <input type="hidden" name="price" value="<?php echo htmlspecialchars((string) $productPrice, ENT_QUOTES, 'UTF-8'); ?>">
-                <input type="hidden" name="cost" value="<?php echo htmlspecialchars((string) $costPrice, ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="stock" value="<?php echo $currentStock; ?>">
 
                 <div class="widget-header border-bottom py-3 px-4 bg-white d-flex align-items-center justify-content-between gap-3">
@@ -29,7 +29,7 @@ $debtCount    = (int) ($debt ?? 0);
                                 Stock Replenishment
                             </h5>
                             <p class="widget-subtitle text-muted mb-0">
-                                Add incoming units to existing product inventory
+                                Add incoming units and log an inventory movement
                             </p>
                         </div>
                     </div>
@@ -49,12 +49,17 @@ $debtCount    = (int) ($debt ?? 0);
                                 <?php echo htmlspecialchars(strtoupper(mb_substr(trim($productName), 0, 1)) ?: 'P', ENT_QUOTES, 'UTF-8'); ?>
                             </div>
                             <div class="min-w-0">
-                                <div class="modal-micro-label text-uppercase text-muted fw-medium">Product</div>
+                                <div class="modal-micro-label text-uppercase text-muted fw-medium">
+                                    Product<?php echo $skuCode !== '' ? ' · ' . htmlspecialchars($skuCode, ENT_QUOTES, 'UTF-8') : ''; ?>
+                                </div>
                                 <div class="fw-semibold text-dark text-truncate">
                                     <?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>
                                 </div>
                             </div>
                         </div>
+                        <span class="badge widget-pill rounded-pill fw-semibold tabular-nums flex-shrink-0">
+                            ₱<?php echo number_format($productPrice, 2); ?> / <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?>
+                        </span>
                     </div>
 
                     <div class="row g-3 mb-4">
@@ -90,13 +95,13 @@ $debtCount    = (int) ($debt ?? 0);
                                 Add New Stock Quantity
                             </label>
                             <span class="badge modal-preview-pill rounded-pill fw-medium tabular-nums" id="stockPreviewBadge">
-                                New total: <?php echo number_format($currentStock); ?>
+                                New total: <?php echo number_format($currentStock); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?>
                             </span>
                         </div>
                         <p class="text-muted small mb-3">
-                            Enter how many units arrived to increment the on-hand balance.
+                            Enter how many <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?> units arrived to increment the on-hand balance.
                         </p>
-                        <div class="input-group">
+                        <div class="input-group mb-3">
                             <span class="input-group-text modal-input-addon rounded-start-3">
                                 <i class="bi bi-plus-lg"></i>
                             </span>
@@ -109,6 +114,20 @@ $debtCount    = (int) ($debt ?? 0);
                                    step="1"
                                    required
                                    autofocus>
+                        </div>
+
+                        <label for="restockCostInput" class="form-label fw-medium text-dark small mb-1">
+                            Unit Cost Basis <span class="text-muted fw-normal">(optional update)</span>
+                        </label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text modal-input-addon rounded-start-3">₱</span>
+                            <input type="number"
+                                   name="cost"
+                                   id="restockCostInput"
+                                   class="form-control modal-input rounded-end-3 tabular-nums"
+                                   min="0"
+                                   step="0.01"
+                                   value="<?php echo htmlspecialchars((string) $costPrice, ENT_QUOTES, 'UTF-8'); ?>">
                         </div>
                     </div>
                 </div>

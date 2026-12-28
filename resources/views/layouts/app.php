@@ -25,6 +25,7 @@ $styleBase = (isset($_SERVER['DOCUMENT_ROOT']) && is_dir(rtrim((string) $_SERVER
     <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/inventory/page.css?v=<?php echo $cacheBust; ?>">
     <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/inventory/create.css?v=<?php echo $cacheBust; ?>">
     <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/inventory/category.css?v=<?php echo $cacheBust; ?>">
+    <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/sales/index.css?v=<?php echo $cacheBust; ?>">
 </head>
 <body>
 
@@ -54,6 +55,12 @@ $styleBase = (isset($_SERVER['DOCUMENT_ROOT']) && is_dir(rtrim((string) $_SERVER
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+    if (typeof window.Chart === 'undefined') {
+        document.write('<script src="/scripts/vendor/chart.umd.min.js"><\/script>');
+    }
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="/scripts/kpi-filter.js" defer></script>
     <script src="/scripts/inventory-filter.js" defer></script>

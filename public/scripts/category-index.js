@@ -20,7 +20,7 @@
 
         Swal.fire({
             title: 'Delete Category?',
-            text: `Remove${label}? Products in this category may be affected.`,
+            text: `Remove${label}? Linked products will become uncategorized.`,
             showCancelButton: true,
             buttonsStyling: false,
             cancelButtonText: 'Cancel',

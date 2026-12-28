@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (isset($_POST['add'])) {
         $categoryName = trim((string) ($_POST['category'] ?? ''));
+        $description  = trim((string) ($_POST['description'] ?? ''));
+        $sortOrder    = (int) ($_POST['sort_order'] ?? 0);
 
         if ($categoryName === '') {
             $errors['category'] = "Category Name is required.";
@@ -34,7 +36,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($errors)) {
             try {
-                if ($categoryModel->create($categoryName)) {
+                if ($categoryModel->create(
+                    $categoryName,
+                    null,
+                    $description !== '' ? $description : null,
+                    null,
+                    $sortOrder
+                )) {
                     header("Location: " . $buildCategoryRedirect(1));
                     exit();
                 }
@@ -52,7 +60,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete'])) {
         $categoryId = (int) ($_POST['category_id'] ?? 0);
         if ($categoryId > 0) {
-            $categoryModel->delete($categoryId);
+            try {
+                $categoryModel->delete($categoryId);
+            } catch (PDOException $e) {
+                $errors['general'] = "Unable to delete category while referenced.";
+            }
 
             $remainingTotal = $categoryModel->countAll();
             $maxPageAfter   = max(1, (int) ceil($remainingTotal / $perPage));

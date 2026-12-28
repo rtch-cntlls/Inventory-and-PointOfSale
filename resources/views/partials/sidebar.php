@@ -30,6 +30,18 @@ $currentRoute = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
                     <span>Inventory</span>
                 </a>
             </li>
+            <li class="nav-item-custom">
+                <a class="nav-link-custom <?= (strpos($currentRoute, '/pos') === 0) ? 'nav-link-active' : '' ?>" href="/pos">
+                    <i class="bi bi-receipt"></i>
+                    <span>POS Terminal</span>
+                </a>
+            </li>
+            <li class="nav-item-custom">
+                <a class="nav-link-custom <?= (strpos($currentRoute, '/sales') === 0) ? 'nav-link-active' : '' ?>" href="/sales">
+                    <i class="bi bi-bar-chart-line-fill"></i>
+                    <span>Sales History</span>
+                </a>
+            </li>
         </ul>
 
         <div class="sidebar-title mt-4">Management</div>

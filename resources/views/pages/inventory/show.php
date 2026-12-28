@@ -1,14 +1,26 @@
 <?php
-$productId    = (int) ($product['Product_ID'] ?? 0);
-$rawName      = (string) ($product['Product_Name'] ?? $product['Name'] ?? 'Unnamed Product');
+$productId    = (int) ($product['id'] ?? $product['Product_ID'] ?? 0);
+$rawName      = (string) ($product['product_name'] ?? $product['Name'] ?? 'Unnamed Product');
 $productName  = ucwords(strtolower($rawName));
-$category     = (string) ($product['Category'] ?? 'Uncategorized');
-$description  = trim((string) ($product['Description'] ?? ''));
-$unitPrice    = (float) ($product['Product_Price'] ?? $product['Price'] ?? 0);
-$costPrice    = (float) ($product['Cost_Price'] ?? 0);
-$stockQty     = (int) ($product['Stock'] ?? $product['Product_Stock'] ?? 0);
-$soldQty      = (int) ($product['Total_Quantity_Sold'] ?? 0);
-$debtCount    = (int) ($product['Total_Debt_Count'] ?? 0);
+$category     = (string) ($product['category_name'] ?? $product['Category'] ?? 'Uncategorized');
+$skuCode      = trim((string) ($product['sku'] ?? ''));
+if ($skuCode === '') {
+    $skuCode = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
+}
+$barcode      = trim((string) ($product['barcode'] ?? ''));
+$brand        = trim((string) ($product['brand'] ?? ''));
+$unit         = trim((string) ($product['unit'] ?? 'pc')) ?: 'pc';
+$packSize     = trim((string) ($product['pack_size'] ?? ''));
+$taxRate      = (float) ($product['tax_rate'] ?? 0);
+$reorderLevel = (int) ($product['reorder_level'] ?? 10);
+$isActive     = (int) ($product['is_active'] ?? 1) === 1;
+$description  = trim((string) ($product['description'] ?? $product['Description'] ?? ''));
+
+$unitPrice    = (float) ($product['product_price'] ?? $product['unit_price'] ?? $product['Price'] ?? 0);
+$costPrice    = (float) ($product['cost_price'] ?? $product['Cost_Price'] ?? 0);
+$stockQty     = (int) ($product['product_stock'] ?? $product['stock_qty'] ?? $product['Stock'] ?? 0);
+$soldQty      = (int) ($product['total_quantity_sold'] ?? $product['Total_Quantity_Sold'] ?? 0);
+$debtCount    = (int) ($product['total_debt_entries'] ?? $product['Total_Debt_Count'] ?? 0);
 
 $unitProfit   = $unitPrice - $costPrice;
 $marginPct    = $unitPrice > 0 ? (($unitProfit / $unitPrice) * 100) : 0.0;
@@ -16,27 +28,32 @@ $markupPct    = $costPrice > 0 ? (($unitProfit / $costPrice) * 100) : 0.0;
 $stockCostVal = $costPrice * max(0, $stockQty);
 $stockSellVal = $unitPrice * max(0, $stockQty);
 $projectedGp  = $stockSellVal - $stockCostVal;
-$estSalesRev  = $unitPrice * max(0, $soldQty);
+
+$hasActualRevenue    = array_key_exists('total_revenue', $product ?? []) || array_key_exists('Total_Revenue', $product ?? []);
+$estSalesRev         = $hasActualRevenue
+    ? (float) ($product['total_revenue'] ?? $product['Total_Revenue'] ?? 0)
+    : ($unitPrice * max(0, $soldQty));
+$totalProfitRealized = (float) ($product['total_profit'] ?? $product['Total_Profit'] ?? 0);
 
 $isOut        = ($stockQty <= 0);
-$isLow        = (!$isOut && $stockQty <= 10);
-$statusClass  = $isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active');
-$statusLabel  = $isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock');
-$statusIcon   = $isOut
-    ? 'bi-exclamation-circle-fill'
-    : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill');
+$isLow        = (!$isOut && $stockQty <= $reorderLevel);
+$statusClass  = !$isActive ? 'is-out' : ($isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active'));
+$statusLabel  = !$isActive ? 'Inactive' : ($isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock'));
+$statusIcon   = !$isActive
+    ? 'bi-slash-circle-fill'
+    : ($isOut ? 'bi-exclamation-circle-fill' : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'));
 
 $projectRoot  = realpath(__DIR__ . '/../../../../');
 $docRoot      = isset($_SERVER['DOCUMENT_ROOT']) ? rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\') : '';
 $hasPublicDir = ($docRoot !== '' && is_dir($docRoot . '/public/img'));
 
-$placeholderRel = 'img/product-placeholder';
+$placeholderRel = 'img/logo';
 if ($projectRoot !== false) {
-    $basePlaceholder = $projectRoot . '/public/img/product-placeholder';
+    $basePlaceholder = $projectRoot . '/public/img/logo';
     if (!is_file($basePlaceholder)) {
         foreach (['.png', '.jpg', '.jpeg', '.webp', '.svg'] as $ext) {
             if (is_file($basePlaceholder . $ext)) {
-                $placeholderRel = 'img/product-placeholder' . $ext;
+                $placeholderRel = 'img/logo' . $ext;
                 break;
             }
         }
@@ -44,7 +61,7 @@ if ($projectRoot !== false) {
 }
 $placeholderSrc = ($hasPublicDir ? '/public/' : '/') . $placeholderRel;
 
-$rawImg       = trim((string) ($product['Product_Img'] ?? ''));
+$rawImg       = trim((string) ($product['product_img'] ?? $product['Product_Img'] ?? ''));
 $cleanImg     = ltrim((string) preg_replace('#^(public/)?images/products/uploads/#i', '', $rawImg), '/');
 $uploadDisk   = realpath(__DIR__ . '/../../../../public/images/products/uploads');
 $targetDisk   = ($uploadDisk && $cleanImg !== '') ? realpath($uploadDisk . DIRECTORY_SEPARATOR . $cleanImg) : false;
@@ -61,7 +78,29 @@ $uploadsBase = ($docRoot !== '' && is_dir($docRoot . '/public/images/products/up
 $encodedPath = implode('/', array_map('rawurlencode', explode('/', $cleanImg)));
 $imageSrc    = $hasImage ? $uploadsBase . $encodedPath : $placeholderSrc;
 
-$skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
+$metaHeaderParts = array_filter([
+    'SKU: ' . $skuCode,
+    $barcode !== '' ? 'Barcode: ' . $barcode : null,
+    $brand !== '' ? $brand : null,
+    $category,
+]);
+
+$movements       = is_array($movements ?? null) ? $movements : [];
+$movementSummary = is_array($movementSummary ?? null) ? $movementSummary : [];
+$totalIn         = (int) ($movementSummary['total_in'] ?? 0);
+$totalOut        = (int) ($movementSummary['total_out'] ?? 0);
+$movementCount   = (int) ($movementSummary['movement_count'] ?? count($movements));
+$lastMovedRaw    = (string) ($movementSummary['last_movement_at'] ?? '');
+$lastMovedTs     = $lastMovedRaw !== '' ? strtotime($lastMovedRaw) : false;
+$lastMovedLabel  = $lastMovedTs !== false ? date('M j, Y · g:i A', $lastMovedTs) : 'No recorded moves';
+
+$movementLabels = [
+    'purchase'   => 'Restock',
+    'sale'       => 'Sale',
+    'debt'       => 'Credit / Debt',
+    'return'     => 'Return',
+    'adjustment' => 'Adjustment',
+];
 ?>
 
 <div class="product-detail-page">
@@ -77,9 +116,10 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                     </span>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 text-muted small mt-1">
-                    <span class="tabular-nums">SKU: <?php echo htmlspecialchars($skuCode, ENT_QUOTES, 'UTF-8'); ?></span>
-                    <span>&middot;</span>
-                    <span><?php echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8'); ?></span>
+                    <?php foreach ($metaHeaderParts as $i => $part): ?>
+                        <?php if ($i > 0): ?><span>&middot;</span><?php endif; ?>
+                        <span class="tabular-nums"><?php echo htmlspecialchars($part, ENT_QUOTES, 'UTF-8'); ?></span>
+                    <?php endforeach; ?>
                 </div>
             </div>
         </div>
@@ -102,7 +142,7 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                     </div>
                     <h4 class="fw-bold text-dark mb-1 tabular-nums">₱<?php echo number_format($unitPrice, 2); ?></h4>
                     <span class="text-muted small tabular-nums">
-                        Cost: ₱<?php echo number_format($costPrice, 2); ?>
+                        Cost: ₱<?php echo number_format($costPrice, 2); ?> &middot; <?php echo number_format($taxRate, 2); ?>% tax
                     </span>
                 </div>
             </div>
@@ -136,7 +176,7 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                             <i class="bi bi-box-seam-fill"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold text-dark mb-1 tabular-nums"><?php echo number_format($stockQty); ?></h4>
+                    <h4 class="fw-bold text-dark mb-1 tabular-nums"><?php echo number_format($stockQty); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?></h4>
                     <span class="text-muted small tabular-nums">
                         Retail value: ₱<?php echo number_format($stockSellVal, 2); ?>
                     </span>
@@ -155,7 +195,7 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                     </div>
                     <h4 class="fw-bold text-dark mb-1 tabular-nums"><?php echo number_format($soldQty); ?></h4>
                     <span class="text-muted small tabular-nums">
-                        Est. revenue: ₱<?php echo number_format($estSalesRev, 2); ?>
+                        Revenue: ₱<?php echo number_format($estSalesRev, 2); ?>
                     </span>
                 </div>
             </div>
@@ -196,6 +236,14 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                                 <td class="pe-4 text-end fw-medium text-dark tabular-nums"><?php echo htmlspecialchars($skuCode, ENT_QUOTES, 'UTF-8'); ?></td>
                             </tr>
                             <tr>
+                                <td class="ps-4 text-muted">Barcode</td>
+                                <td class="pe-4 text-end fw-medium text-dark tabular-nums"><?php echo htmlspecialchars($barcode !== '' ? $barcode : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-muted">Brand</td>
+                                <td class="pe-4 text-end fw-medium text-dark"><?php echo htmlspecialchars($brand !== '' ? $brand : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                            </tr>
+                            <tr>
                                 <td class="ps-4 text-muted">Category</td>
                                 <td class="pe-4 text-end">
                                     <span class="badge widget-pill rounded-pill fw-medium">
@@ -204,8 +252,18 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                                 </td>
                             </tr>
                             <tr>
+                                <td class="ps-4 text-muted">Unit / Pack Size</td>
+                                <td class="pe-4 text-end fw-medium text-dark tabular-nums">
+                                    <?php echo htmlspecialchars($unit . ($packSize !== '' ? ' · ' . $packSize : ''), ENT_QUOTES, 'UTF-8'); ?>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-muted">Tax Rate</td>
+                                <td class="pe-4 text-end fw-medium text-dark tabular-nums"><?php echo number_format($taxRate, 2); ?>%</td>
+                            </tr>
+                            <tr>
                                 <td class="ps-4 text-muted">Reorder Threshold</td>
-                                <td class="pe-4 text-end fw-medium text-dark tabular-nums">10 units</td>
+                                <td class="pe-4 text-end fw-medium text-dark tabular-nums"><?php echo number_format($reorderLevel); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?></td>
                             </tr>
                         </tbody>
                     </table>
@@ -213,12 +271,12 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
             </div>
         </div>
 
-        <!-- Right Column: Financial Breakdown & Activity -->
+        <!-- Right Column: Financial Breakdown, Activity & Movement Log -->
         <div class="col-lg-8">
             <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                 <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
                     <div>
-                        <h6 class="fw-semibold text-dark mb-0">Financial & Valuation Breakdown</h6>
+                        <h6 class="fw-semibold text-dark mb-0">Financial &amp; Valuation Breakdown</h6>
                         <p class="widget-subtitle text-muted mb-0">Current inventory valuation based on cost and selling price</p>
                     </div>
                 </div>
@@ -252,10 +310,10 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                 </div>
             </div>
 
-            <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
+            <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                 <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
                     <div>
-                        <h6 class="fw-semibold text-dark mb-0">Activity & Credit Exposure</h6>
+                        <h6 class="fw-semibold text-dark mb-0">Activity &amp; Credit Exposure</h6>
                         <p class="widget-subtitle text-muted mb-0">Sales throughput and credit records tied to this item</p>
                     </div>
                 </div>
@@ -268,13 +326,13 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                                     <div class="small text-muted">Cumulative units fulfilled from orders</div>
                                 </td>
                                 <td class="pe-4 text-end fw-semibold text-dark tabular-nums">
-                                    <?php echo number_format($soldQty); ?> units
+                                    <?php echo number_format($soldQty); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?>
                                 </td>
                             </tr>
                             <tr>
                                 <td class="ps-4">
-                                    <div class="fw-medium text-dark">Estimated Sales Revenue</div>
-                                    <div class="small text-muted">Calculated at current selling price</div>
+                                    <div class="fw-medium text-dark">Realized Sales Revenue</div>
+                                    <div class="small text-muted">Sum of recorded line totals from sale items</div>
                                 </td>
                                 <td class="pe-4 text-end fw-semibold text-dark tabular-nums">
                                     ₱<?php echo number_format($estSalesRev, 2); ?>
@@ -282,8 +340,17 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                             </tr>
                             <tr>
                                 <td class="ps-4">
-                                    <div class="fw-medium text-dark">Active Debt / Credit Records</div>
-                                    <div class="small text-muted">Customer ledger entries referencing this product</div>
+                                    <div class="fw-medium text-dark">Realized Gross Profit</div>
+                                    <div class="small text-muted">Sum of line profit snapshots from sale items</div>
+                                </td>
+                                <td class="pe-4 text-end fw-semibold tabular-nums <?php echo $totalProfitRealized >= 0 ? 'text-success' : 'text-danger'; ?>">
+                                    <?php echo ($totalProfitRealized >= 0 ? '+' : '') . '₱' . number_format($totalProfitRealized, 2); ?>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4">
+                                    <div class="fw-medium text-dark">Credit Ledger Entries</div>
+                                    <div class="small text-muted">Customer credit tickets referencing this product</div>
                                 </td>
                                 <td class="pe-4 text-end">
                                     <span class="badge widget-pill rounded-pill fw-semibold tabular-nums <?php echo $debtCount > 0 ? 'text-warning-emphasis' : ''; ?>">
@@ -293,6 +360,113 @@ $skuCode      = 'PD-' . str_pad((string) $productId, 4, '0', STR_PAD_LEFT);
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
+                <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                        <h6 class="fw-semibold text-dark mb-0">Inventory Movement Log</h6>
+                        <p class="widget-subtitle text-muted mb-0">
+                            Last move: <?php echo htmlspecialchars($lastMovedLabel, ENT_QUOTES, 'UTF-8'); ?>
+                        </p>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 small tabular-nums">
+                        <span class="badge widget-pill rounded-pill fw-medium text-success">
+                            +<?php echo number_format($totalIn); ?> in
+                        </span>
+                        <span class="badge widget-pill rounded-pill fw-medium text-danger">
+                            -<?php echo number_format($totalOut); ?> out
+                        </span>
+                        <span class="badge widget-count rounded-pill fw-medium">
+                            <?php echo number_format($movementCount); ?> entries
+                        </span>
+                    </div>
+                </div>
+
+                <div class="card-body p-0">
+                    <?php if (!empty($movements)): ?>
+                        <div class="table-responsive">
+                            <table class="table widget-table align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th class="ps-4">When</th>
+                                        <th>Type</th>
+                                        <th class="text-end">Delta</th>
+                                        <th class="text-end">Balance</th>
+                                        <th class="text-end">Unit Cost</th>
+                                        <th>Actor &amp; Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($movements as $move): ?>
+                                        <?php
+                                        $typeKey    = strtolower((string) ($move['movement_type'] ?? 'adjustment'));
+                                        $typeLabel  = $movementLabels[$typeKey] ?? ucfirst($typeKey);
+                                        $delta      = (int) ($move['qty_delta'] ?? 0);
+                                        $balance    = (int) ($move['balance_after'] ?? 0);
+                                        $unitCost   = isset($move['unit_cost']) && $move['unit_cost'] !== null ? (float) $move['unit_cost'] : null;
+                                        $actor      = trim((string) ($move['actor_name'] ?? $move['actor_username'] ?? ''));
+                                        $notes      = trim((string) ($move['notes'] ?? ''));
+                                        $refType    = trim((string) ($move['reference_type'] ?? ''));
+                                        $refId      = (int) ($move['reference_id'] ?? 0);
+                                        $createdRaw = (string) ($move['created_at'] ?? '');
+                                        $createdTs  = $createdRaw !== '' ? strtotime($createdRaw) : false;
+
+                                        $deltaClass = $delta > 0 ? 'text-success' : ($delta < 0 ? 'text-danger' : 'text-muted');
+                                        $deltaText  = ($delta > 0 ? '+' : '') . number_format($delta) . ' ' . $unit;
+                                        ?>
+                                        <tr>
+                                            <td class="ps-4 text-nowrap">
+                                                <?php if ($createdTs !== false): ?>
+                                                    <div class="small fw-medium text-dark tabular-nums"><?php echo date('M j, Y', $createdTs); ?></div>
+                                                    <div class="text-muted small tabular-nums"><?php echo date('g:i A', $createdTs); ?></div>
+                                                <?php else: ?>
+                                                    <span class="text-muted small">—</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-nowrap">
+                                                <span class="badge widget-pill rounded-pill fw-medium">
+                                                    <?php echo htmlspecialchars($typeLabel, ENT_QUOTES, 'UTF-8'); ?>
+                                                </span>
+                                                <?php if ($refType !== '' && $refId > 0): ?>
+                                                    <div class="text-muted small tabular-nums mt-1">
+                                                        <?php echo htmlspecialchars($refType . ' #' . $refId, ENT_QUOTES, 'UTF-8'); ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-end fw-semibold tabular-nums text-nowrap <?php echo $deltaClass; ?>">
+                                                <?php echo htmlspecialchars($deltaText, ENT_QUOTES, 'UTF-8'); ?>
+                                            </td>
+                                            <td class="text-end fw-medium text-dark tabular-nums text-nowrap">
+                                                <?php echo number_format($balance); ?> <?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?>
+                                            </td>
+                                            <td class="text-end tabular-nums text-nowrap text-muted">
+                                                <?php echo $unitCost !== null ? '₱' . number_format($unitCost, 2) : '—'; ?>
+                                            </td>
+                                            <td>
+                                                <div class="small fw-medium text-dark">
+                                                    <?php echo htmlspecialchars($actor !== '' ? $actor : 'System', ENT_QUOTES, 'UTF-8'); ?>
+                                                </div>
+                                                <?php if ($notes !== ''): ?>
+                                                    <div class="text-muted small">
+                                                        <?php echo htmlspecialchars($notes, ENT_QUOTES, 'UTF-8'); ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <div class="text-center py-4 px-4">
+                            <div class="small fw-medium text-dark mb-1">No inventory movements recorded</div>
+                            <p class="text-muted small mb-0">
+                                Restocks, POS sales, credit issuances, and manual adjustments will appear here.
+                            </p>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

@@ -1,6 +1,6 @@
 <?php
 
-class Admin {
+class User {
     private PDO $db;
 
     public function __construct(PDO $pdo) {
@@ -8,19 +8,26 @@ class Admin {
     }
 
     public function findByUsername(string $username): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM admin WHERE Username = ?");
+        $stmt = $this->db->prepare("SELECT * FROM users WHERE username = ? LIMIT 1");
         $stmt->execute([$username]);
         return $stmt->fetch() ?: null;
     }
 
     public function findByUsernameOrEmail(string $identifier): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM admin WHERE Username = ? OR Email = ? LIMIT 1");
+        $stmt = $this->db->prepare(
+            "SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1"
+        );
         $stmt->execute([$identifier, $identifier]);
         return $stmt->fetch() ?: null;
     }
 
     public function incrementLoginCount(int $id): bool {
-        $stmt = $this->db->prepare("UPDATE admin SET Login_Count = Login_Count + 1, Date = NOW() WHERE ID = ?");
+        $stmt = $this->db->prepare(
+            "UPDATE users
+             SET login_count = login_count + 1,
+                 last_login_at = NOW()
+             WHERE id = ?"
+        );
         return $stmt->execute([$id]);
     }
 }

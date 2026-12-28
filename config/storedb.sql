@@ -1,113 +1,217 @@
+SET NAMES utf8mb4;
+SET time_zone = '+00:00';
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- --------------------------------------------------------
--- Table structure for table `admin`
--- --------------------------------------------------------
-CREATE TABLE `admin` (
-  `ID` int(11) NOT NULL AUTO_INCREMENT,
-  `FullName` varchar(225) NOT NULL,
-  `Username` varchar(225) NOT NULL,
-  `Email` varchar(225) NOT NULL,
-  `Password` varchar(225) NOT NULL,
-  `Login_Count` int(11) NOT NULL DEFAULT 0,
-  `Date` datetime DEFAULT NULL,
-  PRIMARY KEY (`ID`),
-  UNIQUE KEY `Username` (`Username`),
-  UNIQUE KEY `Email` (`Email`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `category`
--- --------------------------------------------------------
-CREATE TABLE `category` (
-  `Category_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Category_Name` varchar(225) NOT NULL,
-  PRIMARY KEY (`Category_ID`),
-  UNIQUE KEY `Category_Name` (`Category_Name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `images`
--- --------------------------------------------------------
-CREATE TABLE `images` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `name` varchar(255) NOT NULL,
-  `path` varchar(255) NOT NULL,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `product`
--- --------------------------------------------------------
-CREATE TABLE `product` (
-  `Product_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Name` varchar(100) NOT NULL,
-  `Category` varchar(100) NOT NULL,
-  `Price` decimal(10,2) NOT NULL DEFAULT 0.00,
-  `Cost_Price` decimal(10,2) DEFAULT 0.00,
-  `Profit` decimal(10,2) DEFAULT 0.00,
-  `Stock` int(11) NOT NULL DEFAULT 0,
-  `InStock` int(11) NOT NULL DEFAULT 0,
-  `Product_Img` varchar(225) DEFAULT NULL,
-  `Category_Img` varchar(225) DEFAULT NULL,
-  `Description` text DEFAULT NULL,
-  PRIMARY KEY (`Product_ID`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `debt`
--- --------------------------------------------------------
-CREATE TABLE `debt` (
-  `Debt_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Customer_Name` varchar(225) NOT NULL,
-  `Quantity` int(11) NOT NULL,
-  `Amount` decimal(10,2) NOT NULL,
-  `Date` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `Product_ID` int(11) NOT NULL,
-  `Status` enum('Pending','Paid') NOT NULL DEFAULT 'Pending',
-  PRIMARY KEY (`Debt_ID`),
-  KEY `fk_debt_product` (`Product_ID`),
-  CONSTRAINT `fk_debt_product` FOREIGN KEY (`Product_ID`) REFERENCES `product` (`Product_ID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `sales`
--- --------------------------------------------------------
-CREATE TABLE `sales` (
-  `Sale_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Sale_Date` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `Total_Amount` decimal(10,2) NOT NULL DEFAULT 0.00,
-  PRIMARY KEY (`Sale_ID`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `sale_item`
--- --------------------------------------------------------
-CREATE TABLE `sale_item` (
-  `Sale_Item_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Qty_Sold` int(11) NOT NULL,
-  `Price` decimal(10,2) NOT NULL,
-  `Subtotal` decimal(10,2) NOT NULL,
-  `Product_ID` int(11) NOT NULL,
-  `Sale_id` int(11) NOT NULL,
-  PRIMARY KEY (`Sale_Item_ID`),
-  KEY `fk_sale_item_product` (`Product_ID`),
-  KEY `fk_sale_item_sale` (`Sale_id`),
-  CONSTRAINT `fk_sale_item_product` FOREIGN KEY (`Product_ID`) REFERENCES `product` (`Product_ID`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_sale_item_sale` FOREIGN KEY (`Sale_id`) REFERENCES `sales` (`Sale_ID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
--- Table structure for table `users`
+-- Users & Staff Accounts (replaces separate `admin` + `users`)
 -- --------------------------------------------------------
 CREATE TABLE `users` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `username` varchar(255) NOT NULL,
-  `password` varchar(255) NOT NULL,
-  `login_count` int(11) DEFAULT 0,
-  `last_login` datetime DEFAULT NULL,
+  `id` int UNSIGNED NOT NULL AUTO_INCREMENT,
+  `full_name` varchar(150) NOT NULL,
+  `username` varchar(100) NOT NULL,
+  `email` varchar(190) DEFAULT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `role` enum('admin','cashier','manager') NOT NULL DEFAULT 'cashier',
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `login_count` int UNSIGNED NOT NULL DEFAULT 0,
+  `last_login_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `username` (`username`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+  UNIQUE KEY `uq_users_username` (`username`),
+  UNIQUE KEY `uq_users_email` (`email`),
+  KEY `idx_users_role_active` (`role`, `is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Categories
+-- --------------------------------------------------------
+CREATE TABLE `categories` (
+  `id` int UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name` varchar(120) NOT NULL,
+  `slug` varchar(140) DEFAULT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `image_path` varchar(255) DEFAULT NULL,
+  `sort_order` int NOT NULL DEFAULT 0,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_categories_name` (`name`),
+  UNIQUE KEY `uq_categories_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Products / Catalog
+-- --------------------------------------------------------
+CREATE TABLE `products` (
+  `id` int UNSIGNED NOT NULL AUTO_INCREMENT,
+  `category_id` int UNSIGNED DEFAULT NULL,
+  `sku` varchar(64) NOT NULL,
+  `barcode` varchar(64) DEFAULT NULL,
+  `name` varchar(160) NOT NULL,
+  `brand` varchar(100) DEFAULT NULL,
+  `description` text DEFAULT NULL,
+  `unit` varchar(24) NOT NULL DEFAULT 'pc',
+  `pack_size` varchar(40) DEFAULT NULL,
+  `cost_price` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `unit_price` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `tax_rate` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `stock_qty` int NOT NULL DEFAULT 0,
+  `reorder_level` int NOT NULL DEFAULT 10,
+  `product_img` varchar(255) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_products_sku` (`sku`),
+  UNIQUE KEY `uq_products_barcode` (`barcode`),
+  KEY `idx_products_category` (`category_id`),
+  KEY `idx_products_name` (`name`),
+  KEY `idx_products_stock` (`is_active`, `stock_qty`),
+  CONSTRAINT `fk_products_category`
+    FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Inventory Movement Audit Log (stock-ins, adjustments, sales)
+-- --------------------------------------------------------
+CREATE TABLE `inventory_movements` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `product_id` int UNSIGNED NOT NULL,
+  `user_id` int UNSIGNED DEFAULT NULL,
+  `movement_type` enum('purchase','sale','return','adjustment','void','credit_sale') NOT NULL,
+  `qty_delta` int NOT NULL,
+  `balance_after` int NOT NULL,
+  `unit_cost` decimal(10,2) DEFAULT NULL,
+  `reference_type` varchar(40) DEFAULT NULL,
+  `reference_id` bigint UNSIGNED DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_inv_product_date` (`product_id`, `created_at`),
+  KEY `idx_inv_user` (`user_id`),
+  CONSTRAINT `fk_inv_product`
+    FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_inv_user`
+    FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Sales / POS Receipts
+-- --------------------------------------------------------
+CREATE TABLE `sales` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `receipt_no` varchar(40) NOT NULL,
+  `cashier_id` int UNSIGNED DEFAULT NULL,
+  `customer_name` varchar(150) DEFAULT NULL,
+  `payment_method` enum('cash','credit','card','ewallet','mixed') NOT NULL DEFAULT 'cash',
+  `payment_status` enum('paid','partial','unpaid','voided','refunded') NOT NULL DEFAULT 'paid',
+  `subtotal_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `discount_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `tax_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `total_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `amount_tendered` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `change_due` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `notes` varchar(255) DEFAULT NULL,
+  `sold_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sales_receipt_no` (`receipt_no`),
+  KEY `idx_sales_sold_at` (`sold_at`),
+  KEY `idx_sales_cashier` (`cashier_id`),
+  KEY `idx_sales_status_method` (`payment_status`, `payment_method`),
+  CONSTRAINT `fk_sales_cashier`
+    FOREIGN KEY (`cashier_id`) REFERENCES `users` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Sale Line Items (price & cost snapshots at checkout time)
+-- --------------------------------------------------------
+CREATE TABLE `sale_items` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `sale_id` bigint UNSIGNED NOT NULL,
+  `product_id` int UNSIGNED NOT NULL,
+  `qty_sold` int NOT NULL,
+  `cost_price` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `unit_price` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `discount_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `tax_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `line_total` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `line_profit` decimal(10,2) NOT NULL DEFAULT 0.00,
+  PRIMARY KEY (`id`),
+  KEY `idx_sale_items_sale` (`sale_id`),
+  KEY `idx_sale_items_product` (`product_id`),
+  CONSTRAINT `fk_sale_items_sale`
+    FOREIGN KEY (`sale_id`) REFERENCES `sales` (`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_sale_items_product`
+    FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Credit Ledger (supports multi-item POS credit tickets)
+-- --------------------------------------------------------
+CREATE TABLE `debts` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `sale_id` bigint UNSIGNED DEFAULT NULL,
+  `customer_name` varchar(150) NOT NULL,
+  `customer_contact` varchar(100) DEFAULT NULL,
+  `total_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `paid_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `balance_due` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `status` enum('pending','partial','paid','written_off') NOT NULL DEFAULT 'pending',
+  `due_date` date DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_debts_customer_status` (`customer_name`, `status`),
+  KEY `idx_debts_sale` (`sale_id`),
+  CONSTRAINT `fk_debts_sale`
+    FOREIGN KEY (`sale_id`) REFERENCES `sales` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `debt_items` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `debt_id` bigint UNSIGNED NOT NULL,
+  `product_id` int UNSIGNED NOT NULL,
+  `qty` int NOT NULL,
+  `unit_price` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `line_total` decimal(10,2) NOT NULL DEFAULT 0.00,
+  PRIMARY KEY (`id`),
+  KEY `idx_debt_items_debt` (`debt_id`),
+  KEY `idx_debt_items_product` (`product_id`),
+  CONSTRAINT `fk_debt_items_debt`
+    FOREIGN KEY (`debt_id`) REFERENCES `debts` (`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_debt_items_product`
+    FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+    ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `debt_payments` (
+  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
+  `debt_id` bigint UNSIGNED NOT NULL,
+  `received_by` int UNSIGNED DEFAULT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  `payment_method` enum('cash','card','ewallet') NOT NULL DEFAULT 'cash',
+  `paid_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `notes` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_debt_payments_debt` (`debt_id`),
+  CONSTRAINT `fk_debt_payments_debt`
+    FOREIGN KEY (`debt_id`) REFERENCES `debts` (`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_debt_payments_user`
+    FOREIGN KEY (`received_by`) REFERENCES `users` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

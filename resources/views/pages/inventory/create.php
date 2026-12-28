@@ -4,7 +4,7 @@
     <div class="px-4 mb-3">
         <h4 class="widget-title fw-semibold text-dark mb-0">Add New Product</h4>
         <p class="widget-subtitle text-muted mb-0">
-            Create a catalog entry, set unit pricing, and attach an optional photo.
+            Create a catalog entry, set unit pricing and tax, and attach an optional photo.
         </p>
     </div>
     <?php if (!empty($errors['general'])): ?>
@@ -16,7 +16,7 @@
 
     <form action="" method="POST" enctype="multipart/form-data" novalidate id="createProductForm">
         <div class="row g-4 align-items-start">
-            <!-- Left Column: Core Details & Pricing -->
+            <!-- Left Column: Core Details, Identifiers & Pricing -->
             <div class="col-lg-8">
                 <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                     <div class="card-header widget-header bg-white border-bottom py-3 px-4">
@@ -50,16 +50,19 @@
                                 </label>
                                 <select
                                     id="productCategory"
-                                    name="category"
+                                    name="category_id"
                                     class="form-select product-input rounded-3 <?php echo !empty($errors['category']) ? 'is-invalid' : ''; ?>"
                                     required
                                 >
                                     <option value="">Select category</option>
                                     <?php foreach ($categories ?? [] as $cat): ?>
-                                        <?php $catName = (string) ($cat['Category_Name'] ?? ''); ?>
+                                        <?php
+                                        $catId = (int) ($cat['id'] ?? 0);
+                                        $catName = (string) ($cat['name'] ?? '');
+                                        ?>
                                         <option
-                                            value="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
-                                            <?php echo (($category ?? '') === $catName) ? 'selected' : ''; ?>
+                                            value="<?php echo $catId; ?>"
+                                            <?php echo ((int) ($categoryId ?? 0) === $catId) ? 'selected' : ''; ?>
                                         >
                                             <?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>
                                         </option>
@@ -70,6 +73,88 @@
                                         <?php echo htmlspecialchars((string) $errors['category'], ENT_QUOTES, 'UTF-8'); ?>
                                     </div>
                                 <?php endif; ?>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="productSku" class="form-label form-label-sm fw-medium text-dark">
+                                    SKU
+                                </label>
+                                <input
+                                    type="text"
+                                    id="productSku"
+                                    name="sku"
+                                    class="form-control product-input rounded-3 text-uppercase <?php echo !empty($errors['sku']) ? 'is-invalid' : ''; ?>"
+                                    value="<?php echo htmlspecialchars((string) ($sku ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="Auto-generated if blank"
+                                >
+                                <?php if (!empty($errors['sku'])): ?>
+                                    <div class="invalid-feedback">
+                                        <?php echo htmlspecialchars((string) $errors['sku'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="productBarcode" class="form-label form-label-sm fw-medium text-dark">
+                                    Barcode (EAN/UPC)
+                                </label>
+                                <input
+                                    type="text"
+                                    id="productBarcode"
+                                    name="barcode"
+                                    class="form-control product-input rounded-3"
+                                    value="<?php echo htmlspecialchars((string) ($barcode ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="Optional scan code"
+                                >
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="productBrand" class="form-label form-label-sm fw-medium text-dark">
+                                    Brand
+                                </label>
+                                <input
+                                    type="text"
+                                    id="productBrand"
+                                    name="brand"
+                                    class="form-control product-input rounded-3"
+                                    value="<?php echo htmlspecialchars((string) ($brand ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="e.g. Epson, Anker"
+                                >
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="productUnit" class="form-label form-label-sm fw-medium text-dark">
+                                    Unit of measure
+                                </label>
+                                <select
+                                    id="productUnit"
+                                    name="unit"
+                                    class="form-select product-input rounded-3"
+                                >
+                                    <?php
+                                    $units = ['pc' => 'Piece (pc)', 'box' => 'Box', 'pack' => 'Pack', 'kg' => 'Kilogram (kg)', 'g' => 'Gram (g)', 'L' => 'Liter (L)', 'mL' => 'Milliliter (mL)'];
+                                    $currentUnit = (string) ($unit ?? 'pc');
+                                    foreach ($units as $val => $label):
+                                    ?>
+                                        <option value="<?php echo $val; ?>" <?php echo $currentUnit === $val ? 'selected' : ''; ?>>
+                                            <?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="productPackSize" class="form-label form-label-sm fw-medium text-dark">
+                                    Pack size
+                                </label>
+                                <input
+                                    type="text"
+                                    id="productPackSize"
+                                    name="pack_size"
+                                    class="form-control product-input rounded-3"
+                                    value="<?php echo htmlspecialchars((string) ($packSize ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="e.g. 24 x 330mL, 500g"
+                                >
                             </div>
 
                             <div class="col-12">
@@ -90,11 +175,11 @@
 
                 <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
                     <div class="card-header widget-header bg-white border-bottom py-3 px-4">
-                        <h6 class="fw-semibold text-dark mb-0">Pricing & Inventory</h6>
+                        <h6 class="fw-semibold text-dark mb-0">Pricing &amp; Inventory</h6>
                     </div>
                     <div class="card-body p-4">
                         <div class="row g-3">
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label for="costPrice" class="form-label form-label-sm fw-medium text-dark">
                                     Cost price <span class="text-danger">*</span>
                                 </label>
@@ -105,7 +190,7 @@
                                         step="0.01"
                                         min="0"
                                         id="costPrice"
-                                        name="cost"
+                                        name="cost_price"
                                         class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['cost']) ? 'is-invalid' : ''; ?>"
                                         value="<?php echo htmlspecialchars((string) ($cost ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
@@ -119,7 +204,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label for="sellingPrice" class="form-label form-label-sm fw-medium text-dark">
                                     Selling price <span class="text-danger">*</span>
                                 </label>
@@ -130,7 +215,7 @@
                                         step="0.01"
                                         min="0"
                                         id="sellingPrice"
-                                        name="price"
+                                        name="unit_price"
                                         class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['price']) ? 'is-invalid' : ''; ?>"
                                         value="<?php echo htmlspecialchars((string) ($price ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
@@ -152,7 +237,7 @@
                                     type="number"
                                     min="0"
                                     id="initialStock"
-                                    name="stock"
+                                    name="stock_qty"
                                     class="form-control product-input rounded-3 tabular-nums <?php echo !empty($errors['stock']) ? 'is-invalid' : ''; ?>"
                                     value="<?php echo htmlspecialchars((string) ($stock ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="0"
@@ -163,6 +248,41 @@
                                         <?php echo htmlspecialchars((string) $errors['stock'], ENT_QUOTES, 'UTF-8'); ?>
                                     </div>
                                 <?php endif; ?>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="reorderLevel" class="form-label form-label-sm fw-medium text-dark">
+                                    Reorder level
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    id="reorderLevel"
+                                    name="reorder_level"
+                                    class="form-control product-input rounded-3 tabular-nums"
+                                    value="<?php echo htmlspecialchars((string) ($reorderLevel ?? 10), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="10"
+                                >
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="taxRate" class="form-label form-label-sm fw-medium text-dark">
+                                    Tax rate (%)
+                                </label>
+                                <div class="input-group">
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        max="100"
+                                        id="taxRate"
+                                        name="tax_rate"
+                                        class="form-control product-input rounded-start-3 tabular-nums"
+                                        value="<?php echo htmlspecialchars((string) ($taxRate ?? 0), ENT_QUOTES, 'UTF-8'); ?>"
+                                        placeholder="0.00"
+                                    >
+                                    <span class="input-group-text product-addon rounded-end-3">%</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -215,6 +335,10 @@
                         <div class="d-flex align-items-center justify-content-between">
                             <span class="text-muted small">Markup</span>
                             <span class="badge widget-pill rounded-pill fw-semibold tabular-nums" id="previewMarkup">0.0%</span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between">
+                            <span class="text-muted small">Est. unit tax</span>
+                            <span class="fw-semibold text-dark tabular-nums" id="previewTax">₱0.00</span>
                         </div>
                         <div class="d-flex align-items-center justify-content-between pt-3 border-top">
                             <span class="text-muted small">Initial stock value</span>

@@ -17,9 +17,6 @@ $isCurrentMonth = ($calMonth === (int) date('m') && $calYear === (int) date('Y')
 
     <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-3">
-            <div class="widget-icon rounded-3 d-flex align-items-center justify-content-center">
-                <i class="bi bi-calendar-fill"></i>
-            </div>
             <div>
                 <h5 class="widget-title fw-semibold text-dark mb-0">
                     Calendar

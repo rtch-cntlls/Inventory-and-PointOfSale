@@ -2,14 +2,15 @@
 
 require_once __DIR__ . '/../../config/database.php';
 
-$totalProducts   = 0;
-$totalRevenue    = 0.0;
-$totalDebtors    = 0;
-$totalCategories = 0;
-$recentSales     = [];
-$recentProducts  = [];
-$recentDebtors   = [];
-$dbError         = false;
+$totalProducts     = 0;
+$inventoryValue    = 0.0;
+$totalSalesRevenue = 0.0;
+$totalDebtors      = 0;
+$totalCategories   = 0;
+$recentSales       = [];
+$recentProducts    = [];
+$recentDebtors     = [];
+$dbError           = false;
 
 $growthWindows = [7, 15, 30];
 $growthData = [
@@ -18,6 +19,7 @@ $growthData = [
     'debtors'    => [],
     'categories' => [],
 ];
+$chartSeries = [];
 
 function computeWindowGrowth(PDO $pdo, string $sql, int $days): array
 {
@@ -50,73 +52,177 @@ function computeWindowGrowth(PDO $pdo, string $sql, int $days): array
     ];
 }
 
+function buildDailyChartSeries(PDO $pdo, int $days): array
+{
+    $startDate = (new DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
+    $buckets = [];
+    for ($i = 0; $i < $days; $i++) {
+        $dt = $startDate->modify('+' . $i . ' days');
+        $key = $dt->format('Y-m-d');
+        $buckets[$key] = [
+            'date'           => $key,
+            'label'          => $dt->format('M j'),
+            'sales_revenue'  => 0.0,
+            'products_added' => 0,
+        ];
+    }
+
+    $fromSql = $startDate->format('Y-m-d 00:00:00');
+
+    $salesStmt = $pdo->prepare("
+        SELECT DATE(s.sold_at) AS day_key, COALESCE(SUM(si.line_total), 0) AS revenue
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        WHERE s.payment_status NOT IN ('voided', 'refunded')
+          AND s.sold_at >= :from_date
+        GROUP BY DATE(s.sold_at)
+    ");
+    $salesStmt->execute(['from_date' => $fromSql]);
+    foreach ($salesStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $key = (string) ($row['day_key'] ?? '');
+        if (isset($buckets[$key])) {
+            $buckets[$key]['sales_revenue'] = (float) ($row['revenue'] ?? 0);
+        }
+    }
+
+    $prodStmt = $pdo->prepare("
+        SELECT DATE(created_at) AS day_key, COUNT(*) AS added_count
+        FROM products
+        WHERE created_at >= :from_date
+        GROUP BY DATE(created_at)
+    ");
+    $prodStmt->execute(['from_date' => $fromSql]);
+    foreach ($prodStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $key = (string) ($row['day_key'] ?? '');
+        if (isset($buckets[$key])) {
+            $buckets[$key]['products_added'] = (int) ($row['added_count'] ?? 0);
+        }
+    }
+
+    return array_values($buckets);
+}
+
+function formatCompactStat(float $amount, string $prefix = ''): string
+{
+    $sign = $amount < 0 ? '-' : '';
+    $abs  = abs($amount);
+
+    if ($abs >= 1_000_000) {
+        $formatted = number_format($abs / 1_000_000, 2) . 'M';
+    } elseif ($abs >= 1_000) {
+        $formatted = number_format($abs / 1_000, 1) . 'K';
+    } else {
+        $formatted = $prefix !== '' ? number_format($abs, 2) : number_format((int) round($abs));
+    }
+
+    return $sign . $prefix . $formatted;
+}
+
+function formatExactStat(float $amount, string $prefix = ''): string
+{
+    $sign = $amount < 0 ? '-' : '';
+    $abs  = abs($amount);
+    $formatted = $prefix !== '' ? number_format($abs, 2) : number_format((int) round($abs));
+
+    return $sign . $prefix . $formatted;
+}
+
 $sqlProductsGrowth = "
     SELECT
-        COALESCE(SUM(CASE WHEN Created_At >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN 1 ELSE 0 END), 0) AS current_val,
-        COALESCE(SUM(CASE WHEN Created_At >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
-                           AND Created_At < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN 1 ELSE 0 END), 0) AS previous_val
-    FROM product
+        COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN 1 ELSE 0 END), 0) AS current_val,
+        COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
+                           AND created_at < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN 1 ELSE 0 END), 0) AS previous_val
+    FROM products
 ";
 
 $sqlRevenueGrowth = "
     SELECT
-        COALESCE(SUM(CASE WHEN s.Sale_Date >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN si.Subtotal ELSE 0 END), 0) AS current_val,
-        COALESCE(SUM(CASE WHEN s.Sale_Date >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
-                           AND s.Sale_Date < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN si.Subtotal ELSE 0 END), 0) AS previous_val
-    FROM sale_item si
-    JOIN sales s ON s.Sale_ID = si.Sale_id
+        COALESCE(SUM(CASE WHEN s.sold_at >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN si.line_total ELSE 0 END), 0) AS current_val,
+        COALESCE(SUM(CASE WHEN s.sold_at >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
+                           AND s.sold_at < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN si.line_total ELSE 0 END), 0) AS previous_val
+    FROM sale_items si
+    JOIN sales s ON s.id = si.sale_id
+    WHERE s.payment_status NOT IN ('voided', 'refunded')
 ";
 
 $sqlDebtorsGrowth = "
     SELECT
-        COALESCE(SUM(CASE WHEN Date >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN 1 ELSE 0 END), 0) AS current_val,
-        COALESCE(SUM(CASE WHEN Date >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
-                           AND Date < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN 1 ELSE 0 END), 0) AS previous_val
-    FROM debt
+        COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN 1 ELSE 0 END), 0) AS current_val,
+        COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
+                           AND created_at < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN 1 ELSE 0 END), 0) AS previous_val
+    FROM debts
 ";
 
 $sqlCategoriesGrowth = "
     SELECT
-        COALESCE(SUM(CASE WHEN Created_At >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN 1 ELSE 0 END), 0) AS current_val,
-        COALESCE(SUM(CASE WHEN Created_At >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
-                           AND Created_At < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN 1 ELSE 0 END), 0) AS previous_val
-    FROM category
+        COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL :days_a DAY) THEN 1 ELSE 0 END), 0) AS current_val,
+        COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL :double_days DAY)
+                           AND created_at < DATE_SUB(NOW(), INTERVAL :days_b DAY) THEN 1 ELSE 0 END), 0) AS previous_val
+    FROM categories
 ";
 
 try {
-    $totalProducts   = (int) ($pdo->query("SELECT COUNT(*) FROM product")->fetchColumn() ?? 0);
-    $totalRevenue    = (float) ($pdo->query("SELECT COALESCE(SUM(Price * Stock), 0) FROM product")->fetchColumn() ?? 0);
-    $totalDebtors    = (int) ($pdo->query("SELECT COUNT(*) FROM debt")->fetchColumn() ?? 0);
-    $totalCategories = (int) ($pdo->query("SELECT COUNT(*) FROM category")->fetchColumn() ?? 0);
+    $totalProducts     = (int) ($pdo->query("SELECT COUNT(*) FROM products")->fetchColumn() ?? 0);
+    $inventoryValue    = (float) ($pdo->query("SELECT COALESCE(SUM(unit_price * stock_qty), 0) FROM products")->fetchColumn() ?? 0);
+    $totalSalesRevenue = (float) ($pdo->query("
+        SELECT COALESCE(SUM(si.line_total), 0)
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        WHERE s.payment_status NOT IN ('voided', 'refunded')
+    ")->fetchColumn() ?? 0);
+    $totalDebtors      = (int) ($pdo->query("SELECT COUNT(*) FROM debts WHERE status IN ('pending', 'partial')")->fetchColumn() ?? 0);
+    $totalCategories   = (int) ($pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn() ?? 0);
 
     foreach ($growthWindows as $days) {
         $growthData['products'][$days]   = computeWindowGrowth($pdo, $sqlProductsGrowth, $days);
         $growthData['revenue'][$days]    = computeWindowGrowth($pdo, $sqlRevenueGrowth, $days);
         $growthData['debtors'][$days]    = computeWindowGrowth($pdo, $sqlDebtorsGrowth, $days);
         $growthData['categories'][$days] = computeWindowGrowth($pdo, $sqlCategoriesGrowth, $days);
+        $chartSeries[$days]              = buildDailyChartSeries($pdo, $days);
     }
 
     $stmtSales = $pdo->query("
-        SELECT p.Name AS Product_Sold, si.Price AS Selling_Price, si.Qty_Sold AS Quantity_Sold, si.Subtotal AS Total_Amount
-        FROM sale_item si
-        JOIN product p ON si.Product_ID = p.Product_ID
-        ORDER BY si.Sale_Item_ID DESC
+        SELECT
+            p.id AS product_id,
+            p.name AS Product_Sold,
+            p.product_img,
+            si.unit_price AS Selling_Price,
+            si.qty_sold AS Quantity_Sold,
+            si.line_total AS Total_Amount,
+            s.receipt_no,
+            s.sold_at AS Date
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        JOIN products p ON p.id = si.product_id
+        WHERE s.payment_status NOT IN ('voided', 'refunded')
+        ORDER BY si.id DESC
         LIMIT 5
     ");
     $recentSales = $stmtSales->fetchAll();
 
     $stmtProducts = $pdo->query("
-        SELECT Name AS Product_Name, Category AS Product_Category, Price AS Product_Price, Stock AS Product_Stock
-        FROM product
-        ORDER BY Product_ID DESC
+        SELECT
+            p.id AS Product_ID,
+            p.name AS Product_Name,
+            p.product_img,
+            COALESCE(c.name, 'Uncategorized') AS Product_Category,
+            p.unit_price AS Product_Price,
+            p.stock_qty AS Product_Stock
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        ORDER BY p.id DESC
         LIMIT 3
     ");
     $recentProducts = $stmtProducts->fetchAll();
 
     $stmtDebtors = $pdo->query("
-        SELECT Customer_Name, Amount AS Total_Amount, Date
-        FROM debt
-        ORDER BY Debt_ID DESC
+        SELECT
+            customer_name AS Customer_Name,
+            balance_due AS Total_Amount,
+            status,
+            created_at AS Date
+        FROM debts
+        ORDER BY id DESC
         LIMIT 3
     ");
     $recentDebtors = $stmtDebtors->fetchAll();
@@ -129,45 +235,51 @@ try {
         $growthData['revenue'][$days]    = $fallback;
         $growthData['debtors'][$days]    = $fallback;
         $growthData['categories'][$days] = $fallback;
+        $chartSeries[$days]              = [];
     }
 }
 
+$valueVsSales = [
+    'inventory_value'     => $inventoryValue,
+    'total_sales_revenue' => $totalSalesRevenue,
+];
+
 $statCards = [
     [
-        'title'    => 'Total Products',
-        'value'    => number_format($totalProducts),
-        'icon'     => 'bi-box-seam-fill',
-        'color'    => 'primary',
-        'subtitle' => 'Items in inventory',
-        'href'     => '/inventory',
-        'growth'   => $growthData['products'],
+        'title'       => 'Total Products',
+        'value'       => formatCompactStat((float) $totalProducts),
+        'exact_value' => formatExactStat((float) $totalProducts),
+        'icon'        => 'bi-box-seam-fill',
+        'color'       => 'primary',
+        'subtitle'    => 'Items in inventory',
+        'growth'      => $growthData['products'],
     ],
     [
-        'title'    => 'Inventory Value',
-        'value'    => '₱' . number_format($totalRevenue, 2),
-        'icon'     => 'bi-wallet-fill',
-        'color'    => 'success',
-        'subtitle' => 'Sales velocity vs prior period',
-        'href'     => '/sales',
-        'growth'   => $growthData['revenue'],
+        'title'       => 'Inventory Value',
+        'value'       => formatCompactStat($inventoryValue, '₱'),
+        'exact_value' => formatExactStat($inventoryValue, '₱'),
+        'icon'        => 'bi-wallet-fill',
+        'color'       => 'success',
+        'subtitle'    => 'Sales velocity vs prior period',
+        'growth'      => $growthData['revenue'],
     ],
     [
-        'title'    => 'Total Debtors',
-        'value'    => number_format($totalDebtors),
-        'icon'     => 'bi-credit-card-fill',
-        'color'    => 'danger',
-        'subtitle' => 'Pending balances',
-        'href'     => '/debt',
-        'growth'   => $growthData['debtors'],
+        'title'       => 'Total Debtors',
+        'value'       => formatCompactStat((float) $totalDebtors),
+        'exact_value' => formatExactStat((float) $totalDebtors),
+        'icon'        => 'bi-credit-card-fill',
+        'color'       => 'danger',
+        'subtitle'    => 'Pending balances',
+        'growth'      => $growthData['debtors'],
     ],
     [
-        'title'    => 'Categories',
-        'value'    => number_format($totalCategories),
-        'icon'     => 'bi-grid-fill',
-        'color'    => 'info',
-        'subtitle' => 'Product groups',
-        'href'     => '/categories',
-        'growth'   => $growthData['categories'],
+        'title'       => 'Categories',
+        'value'       => formatCompactStat((float) $totalCategories),
+        'exact_value' => formatExactStat((float) $totalCategories),
+        'icon'        => 'bi-grid-fill',
+        'color'       => 'info',
+        'subtitle'    => 'Product groups',
+        'growth'      => $growthData['categories'],
     ],
 ];
 

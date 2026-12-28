@@ -8,7 +8,7 @@ class Product {
     }
 
     public function countAll(): int {
-        return (int) $this->db->query("SELECT COUNT(*) FROM product")->fetchColumn();
+        return (int) $this->db->query("SELECT COUNT(*) FROM products")->fetchColumn();
     }
 
     private function buildFilterQuery(
@@ -17,23 +17,32 @@ class Product {
         string $dateFrom = '',
         string $dateTo = ''
     ): array {
-        $where = " WHERE 1=1";
+        $where  = " WHERE 1=1";
         $params = [];
 
         if ($category !== '') {
-            $where .= " AND Category = ?";
-            $params[] = $category;
+            if (ctype_digit($category)) {
+                $where .= " AND p.category_id = ?";
+                $params[] = (int) $category;
+            } else {
+                $where .= " AND c.name = ?";
+                $params[] = $category;
+            }
         }
         if ($search !== '') {
-            $where .= " AND Name LIKE ?";
-            $params[] = "%" . $search . "%";
+            $like = '%' . $search . '%';
+            $where .= " AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.brand LIKE ?)";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
         }
         if ($dateFrom !== '') {
-            $where .= " AND DATE(Created_At) >= ?";
+            $where .= " AND DATE(p.created_at) >= ?";
             $params[] = $dateFrom;
         }
         if ($dateTo !== '') {
-            $where .= " AND DATE(Created_At) <= ?";
+            $where .= " AND DATE(p.created_at) <= ?";
             $params[] = $dateTo;
         }
 
@@ -47,7 +56,10 @@ class Product {
         string $dateTo = ''
     ): int {
         [$where, $params] = $this->buildFilterQuery($category, $search, $dateFrom, $dateTo);
-        $stmt = $this->db->prepare("SELECT COUNT(*) FROM product" . $where);
+        $sql = "SELECT COUNT(*)
+                FROM products p
+                LEFT JOIN categories c ON c.id = p.category_id" . $where;
+        $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         return (int) $stmt->fetchColumn();
     }
@@ -61,14 +73,21 @@ class Product {
         int $offset = 0
     ): array {
         [$where, $params] = $this->buildFilterQuery($category, $search, $dateFrom, $dateTo);
-        $limit = max(1, $limit);
+        $limit  = max(1, $limit);
         $offset = max(0, $offset);
 
-        $sql = "SELECT * FROM product" . $where . " ORDER BY Product_ID DESC LIMIT :limit OFFSET :offset";
-        $stmt = $this->db->prepare($sql);
+        $sql = "SELECT
+                    p.*,
+                    c.name AS category_name
+                FROM products p
+                LEFT JOIN categories c ON c.id = p.category_id"
+                . $where .
+                " ORDER BY p.id DESC
+                  LIMIT :limit OFFSET :offset";
 
+        $stmt = $this->db->prepare($sql);
         foreach ($params as $index => $param) {
-            $stmt->bindValue($index + 1, $param, PDO::PARAM_STR);
+            $stmt->bindValue($index + 1, $param, is_int($param) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
         $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
@@ -78,85 +97,225 @@ class Product {
     }
 
     public function findById(int $id): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM product WHERE Product_ID = ?");
+        $stmt = $this->db->prepare(
+            "SELECT p.*, c.name AS category_name
+             FROM products p
+             LEFT JOIN categories c ON c.id = p.category_id
+             WHERE p.id = ?
+             LIMIT 1"
+        );
         $stmt->execute([$id]);
         return $stmt->fetch() ?: null;
     }
 
     public function findByIdWithStats(int $id): ?array {
         $sql = "SELECT
-                    p.Product_ID,
-                    p.Name AS Product_Name,
-                    p.Category,
-                    p.Description,
-                    p.Product_Img,
-                    p.Stock AS Product_Stock,
-                    p.InStock,
-                    p.Price AS Product_Price,
-                    COALESCE(p.Cost_Price, 0) AS Cost_Price,
-                    COALESCE(SUM(s.Qty_Sold), 0) AS Total_Quantity_Sold,
-                    COALESCE(COUNT(d.Customer_Name), 0) AS Total_Debt_Count
-                FROM product p
-                LEFT JOIN sale_item s ON p.Product_ID = s.Product_ID
-                LEFT JOIN debt d ON p.Product_ID = d.Product_ID
-                WHERE p.Product_ID = ?
-                GROUP BY p.Product_ID";
+                    p.id,
+                    p.category_id,
+                    c.name AS category_name,
+                    p.sku,
+                    p.barcode,
+                    p.name AS product_name,
+                    p.brand,
+                    p.unit,
+                    p.pack_size,
+                    p.description,
+                    p.product_img,
+                    p.stock_qty AS product_stock,
+                    p.reorder_level,
+                    p.cost_price,
+                    p.unit_price AS product_price,
+                    p.tax_rate,
+                    p.is_active,
+                    COALESCE(si.total_qty_sold, 0) AS total_quantity_sold,
+                    COALESCE(si.total_revenue, 0) AS total_revenue,
+                    COALESCE(si.total_profit, 0) AS total_profit,
+                    COALESCE(di.total_debt_entries, 0) AS total_debt_count
+                FROM products p
+                LEFT JOIN categories c ON c.id = p.category_id
+                LEFT JOIN (
+                    SELECT
+                        product_id,
+                        SUM(qty_sold) AS total_qty_sold,
+                        SUM(line_total) AS total_revenue,
+                        SUM(line_profit) AS total_profit
+                    FROM sale_items
+                    GROUP BY product_id
+                ) si ON si.product_id = p.id
+                LEFT JOIN (
+                    SELECT
+                        product_id,
+                        COUNT(*) AS total_debt_entries
+                    FROM debt_items
+                    GROUP BY product_id
+                ) di ON di.product_id = p.id
+                WHERE p.id = ?
+                LIMIT 1";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$id]);
         return $stmt->fetch() ?: null;
     }
 
-    public function addStockAndProfit(int $id, int $stockToAdd, float $profit): bool {
-        $stmt = $this->db->prepare("UPDATE product SET Stock = Stock + ?, InStock = InStock + ?, Profit = Profit + ? WHERE Product_ID = ?");
-        return $stmt->execute([$stockToAdd, $stockToAdd, $profit, $id]);
+    public function getMovementSummary(int $productId): array {
+        $stmt = $this->db->prepare(
+            "SELECT
+                COUNT(*) AS movement_count,
+                COALESCE(SUM(CASE WHEN qty_delta > 0 THEN qty_delta ELSE 0 END), 0) AS total_in,
+                COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) ELSE 0 END), 0) AS total_out,
+                MAX(created_at) AS last_movement_at
+             FROM inventory_movements
+             WHERE product_id = ?"
+        );
+        $stmt->execute([$productId]);
+        $row = $stmt->fetch();
+
+        return [
+            'movement_count'   => (int) ($row['movement_count'] ?? 0),
+            'total_in'         => (int) ($row['total_in'] ?? 0),
+            'total_out'        => (int) ($row['total_out'] ?? 0),
+            'last_movement_at' => $row['last_movement_at'] ?? null,
+        ];
+    }
+
+    public function getRecentMovements(int $productId, int $limit = 15): array {
+        $limit = max(1, min(100, $limit));
+        $stmt = $this->db->prepare(
+            "SELECT
+                m.id,
+                m.movement_type,
+                m.qty_delta,
+                m.balance_after,
+                m.unit_cost,
+                m.reference_type,
+                m.reference_id,
+                m.notes,
+                m.created_at,
+                u.full_name AS actor_name,
+                u.username AS actor_username
+             FROM inventory_movements m
+             LEFT JOIN users u ON u.id = m.user_id
+             WHERE m.product_id = :product_id
+             ORDER BY m.created_at DESC, m.id DESC
+             LIMIT :limit"
+        );
+        $stmt->bindValue(':product_id', $productId, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+
+    public function addStockAndCost(int $id, int $stockToAdd, ?float $newCostPrice = null, ?int $userId = null, ?string $notes = null): bool {
+        $this->db->beginTransaction();
+
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT stock_qty, cost_price FROM products WHERE id = ? FOR UPDATE"
+            );
+            $stmt->execute([$id]);
+            $product = $stmt->fetch();
+
+            if (!$product) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $newStock = (int) $product['stock_qty'] + $stockToAdd;
+            $costPrice = $newCostPrice ?? (float) $product['cost_price'];
+
+            $update = $this->db->prepare(
+                "UPDATE products
+                 SET stock_qty = ?,
+                     cost_price = ?
+                 WHERE id = ?"
+            );
+            $update->execute([$newStock, $costPrice, $id]);
+
+            $movement = $this->db->prepare(
+                "INSERT INTO inventory_movements
+                    (product_id, user_id, movement_type, qty_delta, balance_after, unit_cost, notes)
+                 VALUES (?, ?, 'purchase', ?, ?, ?, ?)"
+            );
+            $movement->execute([$id, $userId, $stockToAdd, $newStock, $costPrice, $notes]);
+
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     public function update(int $id, array $data): bool {
-        $sql = "UPDATE product
-                SET Name = ?,
-                    Category = ?,
-                    Price = ?,
-                    Cost_Price = ?,
-                    Profit = ?,
-                    Stock = ?,
-                    Product_Img = ?,
-                    Description = ?
-                WHERE Product_ID = ?";
+        $sql = "UPDATE products
+                SET category_id = ?,
+                    sku = ?,
+                    barcode = ?,
+                    name = ?,
+                    brand = ?,
+                    description = ?,
+                    unit = ?,
+                    pack_size = ?,
+                    cost_price = ?,
+                    unit_price = ?,
+                    tax_rate = ?,
+                    stock_qty = ?,
+                    reorder_level = ?,
+                    product_img = ?,
+                    is_active = ?
+                WHERE id = ?";
 
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
+            $data['category_id'] ?? null,
+            $data['sku'],
+            $data['barcode'] ?? null,
             $data['name'],
-            $data['category'],
-            $data['price'],
-            $data['cost'],
-            $data['profit'],
-            $data['stock'],
-            $data['image'],
-            $data['description'],
-            $id
+            $data['brand'] ?? null,
+            $data['description'] ?? null,
+            $data['unit'] ?? 'pc',
+            $data['pack_size'] ?? null,
+            $data['cost_price'] ?? $data['cost'] ?? 0.00,
+            $data['unit_price'] ?? $data['price'] ?? 0.00,
+            $data['tax_rate'] ?? 0.00,
+            $data['stock_qty'] ?? $data['stock'] ?? 0,
+            $data['reorder_level'] ?? 10,
+            $data['product_img'] ?? $data['image'] ?? null,
+            $data['is_active'] ?? 1,
+            $id,
         ]);
     }
 
     public function delete(int $id): bool {
-        $stmt = $this->db->prepare("DELETE FROM product WHERE Product_ID = ?");
+        $stmt = $this->db->prepare("DELETE FROM products WHERE id = ?");
         return $stmt->execute([$id]);
     }
 
     public function create(array $data): bool {
-        $sql = "INSERT INTO product (Name, Category, Price, Cost_Price, Profit, Stock, InStock, Product_Img, Description)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        $sql = "INSERT INTO products (
+                    category_id, sku, barcode, name, brand, description,
+                    unit, pack_size, cost_price, unit_price, tax_rate,
+                    stock_qty, reorder_level, product_img, is_active
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
         $stmt = $this->db->prepare($sql);
         return $stmt->execute([
+            $data['category_id'] ?? null,
+            $data['sku'],
+            $data['barcode'] ?? null,
             $data['name'],
-            $data['category'],
-            $data['price'],
-            $data['cost'],
-            $data['profit'],
-            $data['stock'],
-            $data['stock'],
-            $data['image'],
-            $data['description']
+            $data['brand'] ?? null,
+            $data['description'] ?? null,
+            $data['unit'] ?? 'pc',
+            $data['pack_size'] ?? null,
+            $data['cost_price'] ?? $data['cost'] ?? 0.00,
+            $data['unit_price'] ?? $data['price'] ?? 0.00,
+            $data['tax_rate'] ?? 0.00,
+            $data['stock_qty'] ?? $data['stock'] ?? 0,
+            $data['reorder_level'] ?? 10,
+            $data['product_img'] ?? $data['image'] ?? null,
+            $data['is_active'] ?? 1,
         ]);
     }
 }

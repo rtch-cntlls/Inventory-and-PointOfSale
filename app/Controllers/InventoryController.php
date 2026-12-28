@@ -15,6 +15,8 @@ $product = null;
 $showModal = false;
 $sold = 0;
 $debt = 0;
+$movementSummary = [];
+$movements = [];
 
 $editProduct = null;
 $showEditModal = false;
@@ -60,11 +62,14 @@ if (isset($_GET['action']) && $_GET['action'] === 'show' && isset($_GET['id'])) 
     $product = $productModel->findByIdWithStats($id);
 
     if (!$product) {
-        header("Location: " . $buildInventoryRedirect($currentPage));
+        header('Location: ' . $buildInventoryRedirect($currentPage));
         exit();
     }
 
-    $pageTitle = "Product Details - Store Portal";
+    $movementSummary = $productModel->getMovementSummary($id);
+    $movements = $productModel->getRecentMovements($id, 15);
+
+    $pageTitle = 'Product Details - Store Portal';
     $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/show.php');
     require_once __DIR__ . '/../../resources/views/layouts/app.php';
     exit();
@@ -72,11 +77,17 @@ if (isset($_GET['action']) && $_GET['action'] === 'show' && isset($_GET['id'])) 
 
 if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])) {
     $productIdToDelete = (int) $_GET['id'];
-    if ($productModel->delete($productIdToDelete)) {
-        $remainingTotal = $productModel->countFilteredProducts($selectedCategory, $search, $dateFrom, $dateTo);
-        $maxPage = max(1, (int) ceil($remainingTotal / $perPage));
-        $_SESSION['inventory_flash_success'] = 'Product deleted from inventory.';
-        header("Location: " . $buildInventoryRedirect(min($currentPage, $maxPage)));
+    try {
+        if ($productModel->delete($productIdToDelete)) {
+            $remainingTotal = $productModel->countFilteredProducts($selectedCategory, $search, $dateFrom, $dateTo);
+            $maxPage = max(1, (int) ceil($remainingTotal / $perPage));
+            $_SESSION['inventory_flash_success'] = 'Product deleted from inventory.';
+            header('Location: ' . $buildInventoryRedirect(min($currentPage, $maxPage)));
+            exit();
+        }
+    } catch (PDOException $e) {
+        $_SESSION['inventory_flash_success'] = 'Cannot delete product because it is referenced by existing sales or credit records.';
+        header('Location: ' . $buildInventoryRedirect($currentPage));
         exit();
     }
 }
@@ -93,8 +104,8 @@ if (isset($_GET['id'], $_GET['action']) && $_GET['action'] === 'productModal') {
     $id = (int) $_GET['id'];
     $product = $productModel->findByIdWithStats($id);
     if ($product) {
-        $sold = $product['Total_Quantity_Sold'] ?? 0;
-        $debt = $product['Total_Debt_Count'] ?? 0;
+        $sold = $product['total_quantity_sold'] ?? 0;
+        $debt = $product['total_debt_count'] ?? 0;
     }
 }
 
@@ -103,21 +114,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
     $existing = $productModel->findById($id);
 
     if (!$existing) {
-        header("Location: " . $buildInventoryRedirect($currentPage));
+        header('Location: ' . $buildInventoryRedirect($currentPage));
         exit();
     }
 
-    $name        = trim((string) ($_POST['name'] ?? ''));
-    $category    = trim((string) ($_POST['category'] ?? ''));
-    $price       = (float) ($_POST['price'] ?? 0);
-    $cost        = (float) ($_POST['cost'] ?? 0);
-    $stock       = max(0, (int) ($_POST['stock'] ?? 0));
-    $description = trim((string) ($_POST['description'] ?? ''));
+    $name         = trim((string) ($_POST['name'] ?? ''));
+    $categoryId   = (int) ($_POST['category_id'] ?? $_POST['category'] ?? $existing['category_id'] ?? 0);
+    $sku          = strtoupper(trim((string) ($_POST['sku'] ?? $existing['sku'] ?? '')));
+    $barcode      = trim((string) ($_POST['barcode'] ?? $existing['barcode'] ?? ''));
+    $brand        = trim((string) ($_POST['brand'] ?? $existing['brand'] ?? ''));
+    $unit         = trim((string) ($_POST['unit'] ?? $existing['unit'] ?? 'pc')) ?: 'pc';
+    $packSize     = trim((string) ($_POST['pack_size'] ?? $existing['pack_size'] ?? ''));
+    $price        = (float) ($_POST['price'] ?? $_POST['unit_price'] ?? 0);
+    $cost         = (float) ($_POST['cost'] ?? $_POST['cost_price'] ?? 0);
+    $taxRate      = max(0.0, (float) ($_POST['tax_rate'] ?? $existing['tax_rate'] ?? 0));
+    $stock        = max(0, (int) ($_POST['stock'] ?? $_POST['stock_qty'] ?? 0));
+    $reorderLevel = max(0, (int) ($_POST['reorder_level'] ?? $existing['reorder_level'] ?? 10));
+    $description  = trim((string) ($_POST['description'] ?? ''));
+    $isActive     = isset($_POST['is_active']) ? (int) (bool) $_POST['is_active'] : (int) ($existing['is_active'] ?? 1);
 
     if ($name === '') {
         $editErrors['name'] = 'Product name is required.';
     }
-    if ($category === '') {
+    if ($sku === '') {
+        $editErrors['sku'] = 'SKU is required.';
+    }
+    if ($categoryId <= 0) {
         $editErrors['category'] = 'Category is required.';
     }
     if ($price <= 0) {
@@ -127,7 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
         $editErrors['cost'] = 'Cost price cannot be negative.';
     }
 
-    $imageName = (string) ($existing['Product_Img'] ?? '');
+    $imageName = (string) ($existing['product_img'] ?? '');
     if (isset($_FILES['pimg']) && (int) ($_FILES['pimg']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
         $uploadDir = __DIR__ . '/../../public/images/products/uploads/';
         if (!is_dir($uploadDir)) {
@@ -146,22 +168,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
     }
 
     if (empty($editErrors)) {
-        $profit = ($price - $cost) * $stock;
         $updated = $productModel->update($id, [
-            'name'        => $name,
-            'category'    => $category,
-            'price'       => $price,
-            'cost'        => $cost,
-            'profit'      => $profit,
-            'stock'       => $stock,
-            'image'       => $imageName,
-            'description' => $description !== '' ? $description : 'No description.',
+            'category_id'   => $categoryId > 0 ? $categoryId : null,
+            'sku'           => $sku,
+            'barcode'       => $barcode !== '' ? $barcode : null,
+            'name'          => $name,
+            'brand'         => $brand !== '' ? $brand : null,
+            'description'   => $description !== '' ? $description : null,
+            'unit'          => $unit,
+            'pack_size'     => $packSize !== '' ? $packSize : null,
+            'cost_price'    => $cost,
+            'unit_price'    => $price,
+            'tax_rate'      => $taxRate,
+            'stock_qty'     => $stock,
+            'reorder_level' => $reorderLevel,
+            'product_img'   => $imageName !== '' ? $imageName : null,
+            'is_active'     => $isActive,
         ]);
 
         if ($updated) {
             $displayName = ucwords(strtolower($name));
             $_SESSION['inventory_flash_success'] = "Updated \"{$displayName}\" details successfully.";
-            header("Location: " . $buildInventoryRedirect($currentPage));
+            header('Location: ' . $buildInventoryRedirect($currentPage));
             exit();
         }
         $editErrors['general'] = 'Failed to update product in database.';
@@ -169,12 +197,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
 
     $showEditModal = true;
     $editProduct = array_merge($existing, [
-        'Name'        => $name,
-        'Category'    => $category,
-        'Price'       => $price,
-        'Cost_Price'  => $cost,
-        'Stock'       => $stock,
-        'Description' => $description,
+        'name'          => $name,
+        'category_id'   => $categoryId,
+        'sku'           => $sku,
+        'barcode'       => $barcode,
+        'brand'         => $brand,
+        'unit'          => $unit,
+        'pack_size'     => $packSize,
+        'unit_price'    => $price,
+        'cost_price'    => $cost,
+        'tax_rate'      => $taxRate,
+        'stock_qty'     => $stock,
+        'reorder_level' => $reorderLevel,
+        'description'   => $description,
+        'is_active'     => $isActive,
     ]);
 }
 
@@ -182,27 +218,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update'])) {
     $id = (int) ($_POST['id'] ?? 0);
     $newStock = trim((string) ($_POST['newStock'] ?? ''));
 
-    if ($newStock === '' || !is_numeric($newStock) || (int) $newStock < 0) {
+    if ($newStock === '' || !is_numeric($newStock) || (int) $newStock <= 0) {
         $showModal = true;
         $product = $productModel->findByIdWithStats($id);
         if ($product) {
-            $sold = $product['Total_Quantity_Sold'] ?? 0;
-            $debt = $product['Total_Debt_Count'] ?? 0;
+            $sold = $product['total_quantity_sold'] ?? 0;
+            $debt = $product['total_debt_count'] ?? 0;
         }
     } else {
         $newStockInt = (int) $newStock;
-        $price = (float) ($_POST['price'] ?? 0);
-        $cost = (float) ($_POST['cost'] ?? 0);
-        $currentStock = (int) ($_POST['stock'] ?? 0);
+        $cost = isset($_POST['cost']) && $_POST['cost'] !== '' ? (float) $_POST['cost'] : null;
+        $userId = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 
-        $totalNewStock = $currentStock + $newStockInt;
-        $profit = ($price - $cost) * $totalNewStock;
-
-        if ($productModel->addStockAndProfit($id, $newStockInt, $profit)) {
+        if ($productModel->addStockAndCost($id, $newStockInt, $cost, $userId, 'Stock restock')) {
             $existing = $productModel->findById($id);
-            $productLabel = $existing ? ucwords(strtolower((string) ($existing['Name'] ?? 'product'))) : 'product';
+            $productLabel = $existing ? ucwords(strtolower((string) ($existing['name'] ?? 'product'))) : 'product';
             $_SESSION['inventory_flash_success'] = "Added {$newStockInt} units to \"{$productLabel}\".";
-            header("Location: " . $buildInventoryRedirect($currentPage));
+            header('Location: ' . $buildInventoryRedirect($currentPage));
             exit();
         }
     }
@@ -218,7 +250,7 @@ if ($currentPage > $totalPages) {
 $offset = ($currentPage - 1) * $perPage;
 $products = $productModel->getFilteredProducts($selectedCategory, $search, $dateFrom, $dateTo, $perPage, $offset);
 
-$pageTitle = "Inventory Management - Store Portal";
+$pageTitle = 'Inventory Management - Store Portal';
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/index.php');
 
 require_once __DIR__ . '/../../resources/views/layouts/app.php';
