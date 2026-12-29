@@ -1,0 +1,23 @@
+.settings-tab-btn {
+    color: #52525b;
+    background: transparent;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.settings-tab-btn:hover {
+    color: #18181b;
+    background-color: #f4f4f5;
+}
+.settings-tab-btn.is-active {
+    color: #18181b;
+    background-color: #f4f4f5;
+    font-weight: 600;
+}
+.settings-check-item {
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.settings-check-item:hover {
+    border-color: #a1a1aa !important;
+    background-color: #fafafa !important;
+}

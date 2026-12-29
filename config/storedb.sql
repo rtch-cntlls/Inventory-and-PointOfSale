@@ -5,6 +5,32 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- --------------------------------------------------------
 -- Users & Staff Accounts (replaces separate `admin` + `users`)
 -- --------------------------------------------------------
+
+CREATE TABLE `store_settings` (
+  `id` tinyint UNSIGNED NOT NULL DEFAULT 1,
+  `store_name` varchar(120) NOT NULL DEFAULT 'Store Portal',
+  `store_tagline` varchar(180) DEFAULT 'Inventory & Point of Sale',
+  `currency_symbol` varchar(8) NOT NULL DEFAULT '₱',
+  `receipt_prefix` varchar(12) NOT NULL DEFAULT 'RCP-',
+  `tax_rate_pct` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `low_stock_threshold` int NOT NULL DEFAULT 10,
+  `credit_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `require_customer_name` tinyint(1) NOT NULL DEFAULT 1,
+  `default_credit_days` smallint UNSIGNED NOT NULL DEFAULT 30,
+  `max_credit_limit` decimal(10,2) NOT NULL DEFAULT 5000.00,
+  `updated_by` int UNSIGNED DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_store_settings_updated_by` (`updated_by`),
+  CONSTRAINT `fk_store_settings_updated_by`
+    FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `store_settings` (`id`) VALUES (1)
+ON DUPLICATE KEY UPDATE `id` = `id`;
+
+
 CREATE TABLE `users` (
   `id` int UNSIGNED NOT NULL AUTO_INCREMENT,
   `full_name` varchar(150) NOT NULL,

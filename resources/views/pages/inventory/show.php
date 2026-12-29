@@ -95,22 +95,71 @@ $metaHeaderParts = array_filter([
     $category,
 ]);
 
-// Normalize movement summary metrics and human-readable movement type labels.
-$movements       = is_array($movements ?? null) ? $movements : [];
-$movementSummary = is_array($movementSummary ?? null) ? $movementSummary : [];
-$totalIn         = (int) ($movementSummary['total_in'] ?? 0);
-$totalOut        = (int) ($movementSummary['total_out'] ?? 0);
-$movementCount   = (int) ($movementSummary['movement_count'] ?? count($movements));
-$lastMovedRaw    = (string) ($movementSummary['last_movement_at'] ?? '');
-$lastMovedTs     = $lastMovedRaw !== '' ? strtotime($lastMovedRaw) : false;
-$lastMovedLabel  = $lastMovedTs !== false ? date('M j, Y · g:i A', $lastMovedTs) : 'No recorded moves';
+// Filter movement log to opening stock and restock entries only.
+$rawMovements = is_array($movements ?? null) ? $movements : [];
+$allowedTypes = ['purchase', 'opening', 'opening_stock'];
+
+$filteredMovements = array_values(array_filter(
+    $rawMovements,
+    static function ($move) use ($allowedTypes): bool {
+        if (!is_array($move)) {
+            return false;
+        }
+        $typeKey = strtolower(trim((string) ($move['movement_type'] ?? '')));
+        $refType = strtolower(trim((string) ($move['reference_type'] ?? '')));
+        $notes   = strtolower(trim((string) ($move['notes'] ?? '')));
+
+        if (in_array($typeKey, $allowedTypes, true)) {
+            return true;
+        }
+        if ($typeKey === 'adjustment' && (
+            str_contains($refType, 'opening')
+            || str_contains($notes, 'opening stock')
+            || str_contains($notes, 'initial stock')
+            || str_contains($notes, 'restock')
+        )) {
+            return true;
+        }
+        return false;
+    }
+));
+
+$totalIn       = 0;
+$movementCount = count($filteredMovements);
+$lastMovedRaw  = '';
+
+foreach ($filteredMovements as $move) {
+    $delta = (int) ($move['qty_delta'] ?? 0);
+    if ($delta > 0) {
+        $totalIn += $delta;
+    }
+    $created = (string) ($move['created_at'] ?? '');
+    if ($created !== '' && ($lastMovedRaw === '' || strtotime($created) > strtotime($lastMovedRaw))) {
+        $lastMovedRaw = $created;
+    }
+}
+
+$lastMovedTs    = $lastMovedRaw !== '' ? strtotime($lastMovedRaw) : false;
+$lastMovedLabel = $lastMovedTs !== false ? date('M j, Y · g:i A', $lastMovedTs) : 'No restocks or opening stock';
+
+// Client-side / query-aware pagination (5 entries per page).
+$logPerPage    = 5;
+$logTotalPages = max(1, (int) ceil($movementCount / $logPerPage));
+$logPage       = max(1, min($logTotalPages, (int) ($_GET['log_page'] ?? 1)));
+$logOffset     = ($logPage - 1) * $logPerPage;
+$pagedMovements = array_slice($filteredMovements, $logOffset, $logPerPage);
+
+$buildLogPageUrl = static function (int $targetPage): string {
+    $query = $_GET;
+    $query['log_page'] = $targetPage;
+    return '?' . http_build_query($query) . '#movement-log';
+};
 
 $movementLabels = [
-    'purchase'   => 'Restock',
-    'sale'       => 'Sale',
-    'debt'       => 'Credit / Debt',
-    'return'     => 'Return',
-    'adjustment' => 'Adjustment',
+    'purchase'      => 'Restock',
+    'opening'       => 'Opening Stock',
+    'opening_stock' => 'Opening Stock',
+    'adjustment'    => 'Opening Stock',
 ];
 ?>
 
@@ -376,21 +425,18 @@ $movementLabels = [
                 </div>
             </div>
 
-            <!-- Inventory Movement Log -->
-            <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
+            <!-- Inventory Movement Log (Restock & Opening Stock only, 5 per page) -->
+            <div id="movement-log" class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
                 <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
                         <h6 class="fw-semibold text-dark mb-0">Inventory Movement Log</h6>
                         <p class="widget-subtitle text-muted mb-0">
-                            Last move: <?php echo htmlspecialchars($lastMovedLabel, ENT_QUOTES, 'UTF-8'); ?>
+                            Opening stock &amp; restocks only &middot; Last move: <?php echo htmlspecialchars($lastMovedLabel, ENT_QUOTES, 'UTF-8'); ?>
                         </p>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2 small tabular-nums">
                         <span class="badge widget-pill rounded-pill fw-medium text-success">
                             +<?php echo number_format($totalIn); ?> in
-                        </span>
-                        <span class="badge widget-pill rounded-pill fw-medium text-danger">
-                            -<?php echo number_format($totalOut); ?> out
                         </span>
                         <span class="badge widget-count rounded-pill fw-medium">
                             <?php echo number_format($movementCount); ?> entries
@@ -399,7 +445,7 @@ $movementLabels = [
                 </div>
 
                 <div class="card-body p-0">
-                    <?php if (!empty($movements)): ?>
+                    <?php if (!empty($pagedMovements)): ?>
                         <div class="table-responsive">
                             <table class="table widget-table align-middle mb-0">
                                 <thead>
@@ -413,11 +459,10 @@ $movementLabels = [
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach ($movements as $move): ?>
+                                    <?php foreach ($pagedMovements as $move): ?>
                                         <?php
-                                        // Normalize each movement row for display.
-                                        $typeKey    = strtolower((string) ($move['movement_type'] ?? 'adjustment'));
-                                        $typeLabel  = $movementLabels[$typeKey] ?? ucfirst($typeKey);
+                                        $typeKey    = strtolower((string) ($move['movement_type'] ?? 'purchase'));
+                                        $typeLabel  = $movementLabels[$typeKey] ?? 'Restock';
                                         $delta      = (int) ($move['qty_delta'] ?? 0);
                                         $balance    = (int) ($move['balance_after'] ?? 0);
                                         $unitCost   = isset($move['unit_cost']) && $move['unit_cost'] !== null ? (float) $move['unit_cost'] : null;
@@ -428,8 +473,8 @@ $movementLabels = [
                                         $createdRaw = (string) ($move['created_at'] ?? '');
                                         $createdTs  = $createdRaw !== '' ? strtotime($createdRaw) : false;
 
-                                        $deltaClass = $delta > 0 ? 'text-success' : ($delta < 0 ? 'text-danger' : 'text-muted');
-                                        $deltaText  = ($delta > 0 ? '+' : '') . number_format($delta) . ' ' . $unit;
+                                        $deltaClass = $delta >= 0 ? 'text-success' : 'text-danger';
+                                        $deltaText  = ($delta >= 0 ? '+' : '') . number_format($delta) . ' ' . $unit;
                                         ?>
                                         <tr>
                                             <td class="ps-4 text-nowrap">
@@ -474,11 +519,34 @@ $movementLabels = [
                                 </tbody>
                             </table>
                         </div>
+
+                        <?php if ($logTotalPages > 1): ?>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-3 border-top bg-white">
+                                <div class="small text-muted tabular-nums">
+                                    Showing <?php echo number_format($logOffset + 1); ?>–<?php echo number_format(min($movementCount, $logOffset + count($pagedMovements))); ?> of <?php echo number_format($movementCount); ?>
+                                </div>
+                                <nav aria-label="Movement log pagination">
+                                    <ul class="pagination pagination-sm mb-0">
+                                        <li class="page-item <?php echo $logPage <= 1 ? 'disabled' : ''; ?>">
+                                            <a class="page-link" href="<?php echo htmlspecialchars($buildLogPageUrl(max(1, $logPage - 1)), ENT_QUOTES, 'UTF-8'); ?>">Prev</a>
+                                        </li>
+                                        <?php for ($p = 1; $p <= $logTotalPages; $p++): ?>
+                                            <li class="page-item <?php echo $p === $logPage ? 'active' : ''; ?>">
+                                                <a class="page-link tabular-nums" href="<?php echo htmlspecialchars($buildLogPageUrl($p), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                                            </li>
+                                        <?php endfor; ?>
+                                        <li class="page-item <?php echo $logPage >= $logTotalPages ? 'disabled' : ''; ?>">
+                                            <a class="page-link" href="<?php echo htmlspecialchars($buildLogPageUrl(min($logTotalPages, $logPage + 1)), ENT_QUOTES, 'UTF-8'); ?>">Next</a>
+                                        </li>
+                                    </ul>
+                                </nav>
+                            </div>
+                        <?php endif; ?>
                     <?php else: ?>
                         <div class="text-center py-4 px-4">
-                            <div class="small fw-medium text-dark mb-1">No inventory movements recorded</div>
+                            <div class="small fw-medium text-dark mb-1">No opening stock or restock entries</div>
                             <p class="text-muted small mb-0">
-                                Restocks, POS sales, credit issuances, and manual adjustments will appear here.
+                                Opening stock and restock movements will appear here.
                             </p>
                         </div>
                     <?php endif; ?>

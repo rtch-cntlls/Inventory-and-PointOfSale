@@ -49,7 +49,30 @@ try {
     HttpError::render(503, 'Inventory database connection is currently unavailable.', $refId);
 }
 
-// Form defaults and validation state.
+// Load store-level defaults from `store_settings` (id = 1).
+$storeDefaults = [
+    'tax_rate_pct'        => 0.0,
+    'low_stock_threshold' => 10,
+];
+
+try {
+    $settingsStmt = $pdo->query(
+        "SELECT tax_rate_pct, low_stock_threshold
+         FROM store_settings
+         WHERE id = 1
+         LIMIT 1"
+    );
+    $settingsRow = $settingsStmt ? $settingsStmt->fetch(PDO::FETCH_ASSOC) : false;
+    if ($settingsRow) {
+        $storeDefaults['tax_rate_pct']        = max(0.0, min(100.0, (float) ($settingsRow['tax_rate_pct'] ?? 0.0)));
+        $storeDefaults['low_stock_threshold'] = max(0, (int) ($settingsRow['low_stock_threshold'] ?? 10));
+    }
+} catch (Throwable $e) {
+    $refId = $makeErrorRef();
+    error_log("ProductCreateController settings load error [{$refId}]: " . $e->getMessage());
+}
+
+// Form defaults and validation state (seeded from store_settings).
 $errors       = [];
 $name         = '';
 $sku          = '';
@@ -61,9 +84,9 @@ $categoryId   = 0;
 $unit         = 'pc';
 $price        = 0.0;
 $cost         = 0.0;
-$taxRate      = 0.0;
+$taxRate      = $storeDefaults['tax_rate_pct'];
 $stock        = 0;
-$reorderLevel = 10;
+$reorderLevel = $storeDefaults['low_stock_threshold'];
 
 // Load categories for the form selector.
 $categories = [];
@@ -97,9 +120,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $packSize     = trim((string) ($_POST['pack_size'] ?? ''));
         $price        = (float) ($_POST['price'] ?? $_POST['unit_price'] ?? 0);
         $cost         = (float) ($_POST['cost'] ?? $_POST['cost_price'] ?? 0);
-        $taxRate      = max(0.0, (float) ($_POST['tax_rate'] ?? 0));
+        $rawTax       = isset($_POST['tax_rate']) && $_POST['tax_rate'] !== ''
+            ? (float) $_POST['tax_rate']
+            : $storeDefaults['tax_rate_pct'];
+        $taxRate      = round(max(0.0, min(100.0, $rawTax)), 2);
         $stock        = (int) ($_POST['stock'] ?? $_POST['stock_qty'] ?? 0);
-        $reorderLevel = max(0, (int) ($_POST['reorder_level'] ?? 10));
+        $reorderLevel = isset($_POST['reorder_level']) && $_POST['reorder_level'] !== ''
+            ? max(0, (int) $_POST['reorder_level'])
+            : $storeDefaults['low_stock_threshold'];
         $description  = trim((string) ($_POST['description'] ?? ''));
         $userId       = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 

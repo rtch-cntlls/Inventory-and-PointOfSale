@@ -9,6 +9,63 @@ if (session_status() === PHP_SESSION_NONE) {
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
+
+// Resolve sidebar brand name & tagline from controller/global vars or singleton store_settings.
+$sidebarBrandName = trim((string) ($storeName ?? $GLOBALS['storeName'] ?? ''));
+$sidebarTagline   = trim((string) ($storeTagline ?? $GLOBALS['storeTagline'] ?? ''));
+
+if ($sidebarBrandName === '' || $sidebarTagline === '') {
+    $db = $pdo ?? ($GLOBALS['pdo'] ?? null);
+    if ($db instanceof PDO) {
+        try {
+            $stmt = $db->query("SELECT store_name, store_tagline FROM store_settings WHERE id = 1 LIMIT 1");
+            $row  = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
+            if (is_array($row)) {
+                if ($sidebarBrandName === '') {
+                    $sidebarBrandName = trim((string) ($row['store_name'] ?? ''));
+                }
+                if ($sidebarTagline === '') {
+                    $sidebarTagline = trim((string) ($row['store_tagline'] ?? ''));
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('Sidebar store_settings load warning: ' . $e->getMessage());
+        }
+    }
+}
+
+if ($sidebarBrandName === '') {
+    $sidebarBrandName = trim((string) ($_SESSION['store_name'] ?? 'ADMIN PANEL'));
+}
+if ($sidebarTagline === '') {
+    $sidebarTagline = trim((string) ($_SESSION['store_tagline'] ?? 'Store Workspace'));
+}
+
+// Resolve user email/Gmail without changing the sidebar footer layout.
+$userEmail = trim((string) (
+    $account['email']
+    ?? $GLOBALS['account']['email']
+    ?? $_SESSION['user_email']
+    ?? $_SESSION['email']
+    ?? ''
+));
+
+if ($userEmail === '') {
+    $userId = (int) ($_SESSION['user_id'] ?? $_SESSION['auth_user_id'] ?? 0);
+    $db = $pdo ?? ($GLOBALS['pdo'] ?? null);
+    if ($userId > 0 && $db instanceof PDO) {
+        try {
+            $emailStmt = $db->prepare("SELECT email FROM users WHERE id = :id LIMIT 1");
+            $emailStmt->bindValue(':id', $userId, PDO::PARAM_INT);
+            $emailStmt->execute();
+            $userEmail = trim((string) ($emailStmt->fetchColumn() ?? ''));
+        } catch (Throwable $e) {
+            error_log('Sidebar email lookup warning: ' . $e->getMessage());
+        }
+    }
+}
+
+$secondaryLabel = $userEmail !== '' ? $userEmail : $roleLabel;
 ?>
 
 <aside id="sidebarMenu" class="app-sidebar">
@@ -17,9 +74,9 @@ if (empty($_SESSION['csrf_token'])) {
             <div class="sidebar-logo-badge">
                 <img src="/public/img/logo.png" alt="logo" width="32" class="rounded">
             </div>
-            <div class="d-flex flex-column">
-                <span class="sidebar-logo-text">ADMIN PANEL</span>
-                <span class="text-muted" style="font-size: 0.6875rem; letter-spacing: 0.02em;">Store Workspace</span>
+            <div class="d-flex flex-column overflow-hidden">
+                <span class="sidebar-logo-text text-truncate"><?php echo htmlspecialchars($sidebarBrandName, ENT_QUOTES, 'UTF-8'); ?></span>
+                <span class="text-muted text-truncate" style="font-size: 0.6875rem; letter-spacing: 0.02em;"><?php echo htmlspecialchars($sidebarTagline, ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
         </a>
     </div>
@@ -72,26 +129,24 @@ if (empty($_SESSION['csrf_token'])) {
 
     <div class="sidebar-footer">
         <div class="user-profile-card">
-            <div class="user-avatar">
+            <div class="user-avatar" aria-hidden="true">
                 <?php echo htmlspecialchars(strtoupper(substr((string) ($_SESSION['username'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8'); ?>
             </div>
-            <div class="overflow-hidden flex-grow-1">
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="overflow-hidden">
-                        <div class="user-profile-name"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
-                        <div class="user-profile-role"><?php echo htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8'); ?></div>
-                    </div>
-                    <form method="POST" action="/logout" class="m-0">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                        <button type="submit"
-                                class="btn btn-sm btn-light border border-subtle text-danger px-3 py-2 rounded-2 shadow-none transition-hover"
-                                title="Sign Out"
-                                aria-label="Sign Out">
-                            <i class="bi bi-box-arrow-right" style="font-size: 0.8125rem;"></i>
-                        </button>
-                    </form>
+            <div class="user-profile-info">
+                <div class="user-profile-name"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="user-profile-role" title="<?php echo htmlspecialchars($userEmail !== '' ? $userEmail . ' · ' . $roleLabel : $roleLabel, ENT_QUOTES, 'UTF-8'); ?>">
+                    <?php echo htmlspecialchars($secondaryLabel, ENT_QUOTES, 'UTF-8'); ?>
                 </div>
             </div>
+            <form method="POST" action="/logout" class="m-0">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <button type="submit"
+                        class="sidebar-logout-btn"
+                        title="Sign Out"
+                        aria-label="Sign Out">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </form>
         </div>
     </div>
 </aside>

@@ -224,6 +224,7 @@ $summary = [
 $debts         = [];
 $debtItemsById = [];
 $debtorCards   = [];
+$storeName     = 'Store Portal';
 $totalRows     = 0;
 $totalPages    = 1;
 $dbError       = false;
@@ -261,6 +262,18 @@ $bindParams = static function (PDOStatement $stmt, array $params): void {
 try {
     if (!isset($pdo) || !($pdo instanceof PDO)) {
         throw new RuntimeException('Database connection is not initialized.');
+    }
+
+    // Load store name from singleton store_settings (id = 1) for dynamic page titles.
+    try {
+        $settingsStmt = $pdo->query("SELECT store_name FROM store_settings WHERE id = 1 LIMIT 1");
+        $settingsRow  = $settingsStmt ? $settingsStmt->fetch(PDO::FETCH_ASSOC) : false;
+        $configuredName = trim((string) ($settingsRow['store_name'] ?? ''));
+        if ($configuredName !== '') {
+            $storeName = $configuredName;
+        }
+    } catch (Throwable $e) {
+        error_log('DebtorsController store_settings load warning: ' . $e->getMessage());
     }
 
     // Load KPI summary totals for the active filter set.
@@ -412,7 +425,7 @@ $debtorCards = [
     ],
 ];
 
-$pageTitle   = 'Debtors & Credit - Store Portal';
+$pageTitle   = 'Debtors & Credit - ' . $storeName;
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/debtors/index.php');
 
 if ($contentView === false || !is_file($contentView)) {

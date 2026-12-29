@@ -63,10 +63,23 @@ $makeErrorRef = static function (): string {
 // Initialize PDO-backed models with error handling.
 $productModel  = null;
 $categoryModel = null;
+$storeName     = 'Store Portal';
 
 try {
     if (!isset($pdo) || !($pdo instanceof PDO)) {
         throw new RuntimeException('Database connection is not initialized.');
+    }
+
+    // Load store name from singleton store_settings (id = 1) for dynamic page titles.
+    try {
+        $settingsStmt   = $pdo->query("SELECT store_name FROM store_settings WHERE id = 1 LIMIT 1");
+        $settingsRow    = $settingsStmt ? $settingsStmt->fetch(PDO::FETCH_ASSOC) : false;
+        $configuredName = trim((string) ($settingsRow['store_name'] ?? ''));
+        if ($configuredName !== '') {
+            $storeName = $configuredName;
+        }
+    } catch (Throwable $e) {
+        error_log('InventoryController store_settings load warning: ' . $e->getMessage());
     }
 
     $productModel  = new Product($pdo);
@@ -145,15 +158,53 @@ if (isset($_GET['action']) && $_GET['action'] === 'show' && isset($_GET['id'])) 
         }
 
         $movementSummary = $productModel->getMovementSummary($id);
-        $movements       = $productModel->getRecentMovements($id, 15);
+
+        // Fetch opening stock & restock movements only (up to 200 rows so view pagination has full history).
+        $moveStmt = $pdo->prepare(
+            "SELECT
+                im.id,
+                im.product_id,
+                im.user_id,
+                im.movement_type,
+                im.qty_delta,
+                im.balance_after,
+                im.unit_cost,
+                im.reference_type,
+                im.reference_id,
+                im.notes,
+                im.created_at,
+                u.full_name AS actor_name,
+                u.username AS actor_username
+             FROM inventory_movements im
+             LEFT JOIN users u ON u.id = im.user_id
+             WHERE im.product_id = :product_id
+               AND (
+                   LOWER(im.movement_type) IN ('purchase', 'opening', 'opening_stock')
+                   OR (
+                       LOWER(im.movement_type) = 'adjustment'
+                       AND (
+                           LOWER(COALESCE(im.reference_type, '')) LIKE '%opening%'
+                           OR LOWER(COALESCE(im.notes, '')) LIKE '%opening stock%'
+                           OR LOWER(COALESCE(im.notes, '')) LIKE '%initial stock%'
+                           OR LOWER(COALESCE(im.notes, '')) LIKE '%restock%'
+                       )
+                   )
+               )
+             ORDER BY im.created_at DESC, im.id DESC
+             LIMIT 200"
+        );
+        $moveStmt->bindValue(':product_id', $id, PDO::PARAM_INT);
+        $moveStmt->execute();
+        $movements = $moveStmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
         $refId = $makeErrorRef();
         error_log("Inventory show error [{$refId}]: " . $e->getMessage());
         HttpError::render(500, 'Unable to load product details right now.', $refId);
     }
 
-    $pageTitle   = 'Product Details - Store Portal';
-    $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/show.php');
+    $productLabel = trim((string) ($product['name'] ?? ''));
+    $pageTitle    = ($productLabel !== '' ? $productLabel . ' - ' : 'Product Details - ') . $storeName;
+    $contentView  = realpath(__DIR__ . '/../../resources/views/pages/inventory/show.php');
     if ($contentView === false || !is_file($contentView)) {
         HttpError::render(500, 'Product detail view is missing.');
     }
@@ -457,7 +508,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update'])) {
     }
 }
 
-
 // Fetch categories and paginated product rows for the main inventory table.
 $categories    = [];
 $totalProducts = 0;
@@ -481,7 +531,7 @@ try {
 }
 
 // Render the inventory index inside the shared application layout.
-$pageTitle   = 'Inventory Management - Store Portal';
+$pageTitle   = 'Inventory Management - ' . $storeName;
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/index.php');
 
 if ($contentView === false || !is_file($contentView)) {

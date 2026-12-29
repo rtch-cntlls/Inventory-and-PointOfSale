@@ -5,43 +5,71 @@ if (session_status() === PHP_SESSION_NONE) {
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
+
+$username = (string) ($_SESSION['username'] ?? 'User');
+$displayName = (string) ($_SESSION['full_name'] ?? $_SESSION['fullname'] ?? $username);
+$userEmail = trim((string) (
+    $account['email']
+    ?? $GLOBALS['account']['email']
+    ?? $_SESSION['user_email']
+    ?? $_SESSION['email']
+    ?? ''
+));
+$avatarInitial = strtoupper(substr($username !== '' ? $username : $displayName, 0, 1));
+$currentPageTitle = trim((string) ($pageTitle ?? 'Dashboard'));
+$shortPageTitle = preg_replace('/\s*-\s*.*$/', '', $currentPageTitle) ?: 'Dashboard';
 ?>
 <header class="app-header">
-    <div class="d-flex align-items-center gap-3">
-        <button class="btn border-0 btn-outline-secondary d-lg-none d-flex align-items-center gap-1 px-2 py-1" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-expanded="false" aria-label="Toggle navigation">
+    <div class="d-flex align-items-center gap-2 min-w-0">
+        <button class="btn btn-sm btn-light border border-subtle d-lg-none d-inline-flex align-items-center justify-content-center"
+                style="width: 34px; height: 34px;"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#sidebarMenu"
+                aria-controls="sidebarMenu"
+                aria-expanded="false"
+                aria-label="Toggle navigation">
             <i class="bi bi-list"></i>
         </button>
-        
-        <div class="header-breadcrumb">
-            <span>Portal</span>
+
+        <nav class="header-breadcrumb" aria-label="Breadcrumb">
+            <span>Workspace</span>
             <i class="bi bi-chevron-right text-muted" style="font-size: 0.7rem;"></i>
-            <span class="header-breadcrumb-current"><?php echo htmlspecialchars((string) ($pageTitle ?? 'Dashboard'), ENT_QUOTES, 'UTF-8'); ?></span>
-        </div>
+            <span class="header-breadcrumb-current text-truncate"><?php echo htmlspecialchars($shortPageTitle, ENT_QUOTES, 'UTF-8'); ?></span>
+        </nav>
     </div>
 
     <div class="header-actions">
-        <span class="header-status-badge">
-            <span class="d-inline-block bg-success rounded-circle me-1" style="width: 6px; height: 6px;"></span>
-            Store #01 - Active
-        </span>
-
         <div class="dropdown">
-            <button class="btn p-0 border-0 d-flex align-items-center" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <div class="user-avatar">
-                    <?php echo htmlspecialchars(strtoupper(substr((string) ($_SESSION['username'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8'); ?>
-                </div>
+            <button class="btn btn-sm btn-light border border-subtle rounded-pill d-inline-flex align-items-center gap-2 py-1 ps-1 pe-2 shadow-none"
+                    type="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false">
+                <span class="user-avatar" style="width: 28px; height: 28px; font-size: 0.75rem;">
+                    <?php echo htmlspecialchars($avatarInitial, ENT_QUOTES, 'UTF-8'); ?>
+                </span>
+                <span class="small fw-medium text-dark d-none d-sm-inline text-truncate" style="max-width: 140px;">
+                    <?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?>
+                </span>
+                <i class="bi bi-chevron-down text-muted" style="font-size: 0.7rem;"></i>
             </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm border border-subtle mt-2 p-1" style="min-width: 200px;">
+
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border border-subtle mt-2 p-1 rounded-3" style="min-width: 220px;">
                 <li>
-                    <div class="dropdown-header py-2 px-3 text-wrap">
-                        <span class="d-block text-muted small">Signed in as</span>
-                        <strong class="text-dark text-truncate d-block"><?php echo htmlspecialchars((string) ($_SESSION['username'] ?? 'User'), ENT_QUOTES, 'UTF-8'); ?></strong>
+                    <div class="px-3 py-2">
+                        <div class="small fw-semibold text-dark text-truncate">
+                            <?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+                        <div class="small text-muted text-truncate">
+                            <?php echo htmlspecialchars($userEmail !== '' ? $userEmail : '@' . $username, ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
                     </div>
                 </li>
                 <li><hr class="dropdown-divider my-1"></li>
                 <li>
-                    <a class="dropdown-item small py-2 px-3 rounded-2 d-flex align-items-center gap-2" href="/profile">
-                        <i class="bi bi-person text-muted"></i> Profile Settings
+                    <a class="dropdown-item small py-2 px-3 rounded-2 d-flex align-items-center gap-2" href="/settings">
+                        <i class="bi bi-gear text-muted"></i>
+                        <span>Settings</span>
                     </a>
                 </li>
                 <li><hr class="dropdown-divider my-1"></li>
@@ -49,7 +77,8 @@ if (empty($_SESSION['csrf_token'])) {
                     <form method="POST" action="/logout" class="m-0">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <button type="submit" class="dropdown-item small py-2 px-3 rounded-2 text-danger d-flex align-items-center gap-2">
-                            <i class="bi bi-box-arrow-right"></i> Logout
+                            <i class="bi bi-box-arrow-right"></i>
+                            <span>Sign out</span>
                         </button>
                     </form>
                 </li>

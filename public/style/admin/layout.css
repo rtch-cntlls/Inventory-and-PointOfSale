@@ -150,24 +150,26 @@ body {
 }
 
 .sidebar-footer {
-    padding: 1rem;
+    padding: 0.75rem;
     border-top: 1px solid var(--sidebar-border);
-    background-color: #ffffff;
+    background-color: var(--sidebar-bg);
 }
 
 .user-profile-card {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    overflow: hidden;
+    gap: 0.625rem;
+    padding: 0.5rem;
+    border-radius: 0.625rem;
+    background-color: #fafafa;
+    border: 1px solid #f4f4f5;
 }
 
 .user-avatar {
-    width: 36px;
-    height: 36px;
-    background-color: #f4f4f5;
-    color: #09090b;
-    border: 1px solid var(--sidebar-border);
+    width: 34px;
+    height: 34px;
+    background-color: #09090b;
+    color: #ffffff;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;
@@ -177,6 +179,11 @@ body {
     flex-shrink: 0;
 }
 
+.user-profile-info {
+    min-width: 0;
+    flex-grow: 1;
+}
+
 .user-profile-name {
     color: #09090b;
     font-size: 0.8125rem;
@@ -184,15 +191,41 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-height: 1.2;
+    line-height: 1.25;
 }
 
 .user-profile-role {
-    color: #71717a;
+    color: var(--sidebar-muted);
     font-size: 0.7rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.25;
+}
+
+.sidebar-logout-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--sidebar-border);
+    background-color: #ffffff;
+    color: #52525b;
+    border-radius: 0.45rem;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sidebar-logout-btn:hover {
+    background-color: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+
+.sidebar-logout-btn i {
+    font-size: 0.875rem;
 }
 
 .app-header {

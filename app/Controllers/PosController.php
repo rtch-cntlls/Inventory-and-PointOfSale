@@ -12,7 +12,7 @@ require_once __DIR__ . '/../Models/Category.php';
 AuthGuard::enforce(['admin', 'manager', 'cashier'], '/');
 
 // Resolve current role and compute fine-grained POS permissions.
-$currentRole     = AuthGuard::currentRole();
+$currentRole     = strtolower((string) AuthGuard::currentRole());
 $canUsePos       = in_array($currentRole, ['admin', 'manager', 'cashier'], true);
 $canRecordCredit = in_array($currentRole, ['admin', 'manager', 'cashier'], true);
 
@@ -30,6 +30,57 @@ $verifyCsrf = static function (): bool {
 // Generate a short reference ID for server logs and safe user-facing error messages.
 $makeErrorRef = static function (): string {
     return 'POS-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+};
+
+// Load singleton store settings (id = 1) with safe defaults.
+$loadStoreConfig = static function (PDO $pdo): array {
+    $config = [
+        'store_name'            => 'Store Portal',
+        'store_tagline'         => 'Counter checkout & credit ledger',
+        'receipt_prefix'        => 'RCP-',
+        'credit_enabled'        => 1,
+        'require_customer_name' => 1,
+        'default_credit_days'   => 30,
+        'max_credit_limit'      => 0.0,
+    ];
+
+    try {
+        $cfgStmt = $pdo->query(
+            "SELECT
+                store_name,
+                store_tagline,
+                receipt_prefix,
+                credit_enabled,
+                require_customer_name,
+                default_credit_days,
+                max_credit_limit
+             FROM store_settings
+             WHERE id = 1
+             LIMIT 1"
+        );
+        $cfgRow = $cfgStmt ? $cfgStmt->fetch(PDO::FETCH_ASSOC) : false;
+        if ($cfgRow) {
+            $storeName = trim((string) ($cfgRow['store_name'] ?? ''));
+            if ($storeName !== '') {
+                $config['store_name'] = $storeName;
+            }
+            $config['store_tagline'] = (string) ($cfgRow['store_tagline'] ?? '');
+
+            $rawPrefix = strtoupper(trim((string) ($cfgRow['receipt_prefix'] ?? 'RCP-')));
+            if ($rawPrefix !== '' && preg_match('/^[A-Z0-9_-]{1,12}$/', $rawPrefix)) {
+                $config['receipt_prefix'] = $rawPrefix;
+            }
+
+            $config['credit_enabled']        = (int) ($cfgRow['credit_enabled'] ?? 1);
+            $config['require_customer_name'] = (int) ($cfgRow['require_customer_name'] ?? 1);
+            $config['default_credit_days']   = max(1, min(365, (int) ($cfgRow['default_credit_days'] ?? 30)));
+            $config['max_credit_limit']      = max(0.0, (float) ($cfgRow['max_credit_limit'] ?? 0.0));
+        }
+    } catch (Throwable $e) {
+        error_log('POS store_settings load warning: ' . $e->getMessage());
+    }
+
+    return $config;
 };
 
 // Initialize Category model with error handling.
@@ -70,7 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
     $paymentMethod  = ($_POST['payment_method'] ?? 'cash') === 'credit' ? 'credit' : 'cash';
     $customerName   = trim((string) ($_POST['customer_name'] ?? ''));
     $amountTendered = max(0.0, (float) ($_POST['amount_tendered'] ?? 0));
-    $cashierId      = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+    $cashierId      = isset($_SESSION['user_id'])
+        ? (int) $_SESSION['user_id']
+        : (isset($_SESSION['auth_user_id']) ? (int) $_SESSION['auth_user_id'] : null);
 
     if (!is_array($rawCart) || empty($rawCart)) {
         $_SESSION['pos_flash_error'] = 'Your cart is empty. Add at least one item before checkout.';
@@ -78,15 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
         exit();
     }
 
-    if ($paymentMethod === 'credit') {
-        if (!$canRecordCredit) {
-            HttpError::render(403);
-        }
-        if ($customerName === '') {
-            $_SESSION['pos_flash_error'] = 'Customer name is required for credit / debt sales.';
-            header('Location: /pos');
-            exit();
-        }
+    if ($paymentMethod === 'credit' && !$canRecordCredit) {
+        HttpError::render(403);
     }
 
     // Aggregate quantities per product ID to prevent duplicate-line overselling.
@@ -110,6 +156,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
 
     try {
         $pdo->beginTransaction();
+
+        $storeConfig = $loadStoreConfig($pdo);
+
+        if ($paymentMethod === 'credit') {
+            if ($storeConfig['credit_enabled'] !== 1) {
+                throw new RuntimeException('Credit / utang sales are currently disabled in Settings.');
+            }
+            if ($storeConfig['require_customer_name'] === 1 && $customerName === '') {
+                throw new RuntimeException('Customer name is required for credit / debt sales.');
+            }
+        }
 
         // Lock product rows with FOR UPDATE so concurrent checkouts cannot oversell stock.
         $placeholders = implode(',', array_fill(0, count($requestedQty), '?'));
@@ -168,12 +225,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
             ];
         }
 
+        if ($paymentMethod === 'credit' && $storeConfig['max_credit_limit'] > 0 && $totalAmount > $storeConfig['max_credit_limit']) {
+            throw new RuntimeException(
+                'Order total exceeds the max credit limit of ₱' . number_format($storeConfig['max_credit_limit'], 2) . '.'
+            );
+        }
+
         // Reject partial cash tenders when a non-zero amount is provided.
         if ($paymentMethod === 'cash' && $amountTendered > 0 && $amountTendered < $totalAmount) {
             throw new RuntimeException('Cash received is less than the order total.');
         }
 
-        $receiptNo         = 'POS-' . date('YmdHis') . '-' . random_int(100, 999);
+        // Generate next receipt number scoped to the configured prefix.
+        $prefix      = $storeConfig['receipt_prefix'];
+        $likePattern = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix) . '%';
+        $seqStmt     = $pdo->prepare(
+            "SELECT receipt_no
+             FROM sales
+             WHERE receipt_no LIKE :pattern
+             ORDER BY id DESC
+             LIMIT 1
+             FOR UPDATE"
+        );
+        $seqStmt->execute([':pattern' => $likePattern]);
+        $lastReceipt = (string) ($seqStmt->fetchColumn() ?? '');
+
+        $nextSeq = 1;
+        if ($lastReceipt !== '' && str_starts_with($lastReceipt, $prefix)) {
+            $suffix = substr($lastReceipt, strlen($prefix));
+            if (preg_match('/(\d+)$/', $suffix, $m)) {
+                $nextSeq = ((int) $m[1]) + 1;
+            }
+        }
+        $receiptNo = $prefix . str_pad((string) $nextSeq, 6, '0', STR_PAD_LEFT);
+
         $paymentStatus     = $paymentMethod === 'credit' ? 'unpaid' : 'paid';
         $effectiveTendered = $paymentMethod === 'cash'
             ? ($amountTendered > 0 ? $amountTendered : $totalAmount)
@@ -250,12 +335,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
 
         // Create credit/debt header and line items when payment method is credit.
         if ($paymentMethod === 'credit') {
+            $dueDate    = date('Y-m-d', strtotime('+' . $storeConfig['default_credit_days'] . ' days'));
             $insertDebt = $pdo->prepare(
                 "INSERT INTO debts (
-                    sale_id, customer_name, total_amount, paid_amount, balance_due, status
-                ) VALUES (?, ?, ?, 0.00, ?, 'pending')"
+                    sale_id, customer_name, total_amount, paid_amount, balance_due, status, due_date
+                ) VALUES (?, ?, ?, 0.00, ?, 'pending', ?)"
             );
-            $insertDebt->execute([$saleId, $customerName, $totalAmount, $totalAmount]);
+            $insertDebt->execute([
+                $saleId,
+                $customerName !== '' ? $customerName : 'Walk-in Customer',
+                $totalAmount,
+                $totalAmount,
+                $dueDate,
+            ]);
             $debtId = (int) $pdo->lastInsertId();
 
             $insertDebtItem = $pdo->prepare(
@@ -272,7 +364,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
                 ]);
             }
 
-            $_SESSION['pos_flash_success'] = 'Credit recorded (' . $receiptNo . ') for ' . $customerName . ' — ₱' . number_format($totalAmount, 2);
+            $_SESSION['pos_flash_success'] = 'Credit recorded (' . $receiptNo . ') for ' . ($customerName !== '' ? $customerName : 'Walk-in Customer') . ' — ₱' . number_format($totalAmount, 2);
         } else {
             $_SESSION['pos_flash_success'] = 'Receipt ' . $receiptNo . ' completed — ₱' . number_format($totalAmount, 2);
         }
@@ -352,6 +444,9 @@ try {
     $flashError = "Unable to load POS catalog right now (Ref: {$refId}).";
 }
 
+// Load store branding & POS settings for the view.
+$storeConfig = $loadStoreConfig($pdo);
+
 // Render the POS terminal view.
-$pageTitle = 'POS Terminal - Store Portal';
+$pageTitle = 'POS Terminal - ' . $storeConfig['store_name'];
 require_once __DIR__ . '/../../resources/views/pages/pos/index.php';

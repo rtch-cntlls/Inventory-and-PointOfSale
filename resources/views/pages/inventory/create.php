@@ -9,6 +9,13 @@ if (empty($_SESSION['csrf_token'])) {
 }
 $csrfToken = (string) $_SESSION['csrf_token'];
 
+$errors        = is_array($errors ?? null) ? $errors : [];
+$categories    = is_array($categories ?? null) ? $categories : [];
+$storeDefaults = is_array($storeDefaults ?? null) ? $storeDefaults : [];
+
+$defaultTaxRate     = number_format((float) ($storeDefaults['tax_rate_pct'] ?? 0.0), 2, '.', '');
+$defaultReorderWait = max(0, (int) ($storeDefaults['low_stock_threshold'] ?? 10));
+
 // Shared inventory navigation bar.
 include_once __DIR__ . '/../../partials/inventory-nav.php';
 ?>
@@ -85,7 +92,7 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                     required
                                 >
                                     <option value="">Select category</option>
-                                    <?php foreach (($categories ?? []) as $cat): ?>
+                                    <?php foreach ($categories as $cat): ?>
                                         <?php
                                         if (!is_array($cat)) {
                                             continue;
@@ -136,11 +143,16 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                     type="text"
                                     id="productBarcode"
                                     name="barcode"
-                                    class="form-control product-input rounded-3"
+                                    class="form-control product-input rounded-3 <?php echo !empty($errors['barcode']) ? 'is-invalid' : ''; ?>"
                                     value="<?php echo htmlspecialchars((string) ($barcode ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="Optional scan code"
                                     <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
+                                <?php if (!empty($errors['barcode'])): ?>
+                                    <div class="invalid-feedback">
+                                        <?php echo htmlspecialchars((string) $errors['barcode'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
 
                             <div class="col-md-4">
@@ -223,7 +235,7 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                 <label for="costPrice" class="form-label form-label-sm fw-medium text-dark">
                                     Cost price <span class="text-danger">*</span>
                                 </label>
-                                <div class="input-group">
+                                <div class="input-group has-validation">
                                     <span class="input-group-text product-addon rounded-start-3">₱</span>
                                     <input
                                         type="number"
@@ -232,24 +244,24 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                         id="costPrice"
                                         name="cost_price"
                                         class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['cost']) ? 'is-invalid' : ''; ?>"
-                                        value="<?php echo htmlspecialchars((string) ($cost ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                        value="<?php echo htmlspecialchars((string) ($cost ?? '0.00'), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
                                         <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                         required
                                     >
-                                    <?php if (!empty($errors['cost'])): ?>
-                                        <div class="invalid-feedback">
-                                            <?php echo htmlspecialchars((string) $errors['cost'], ENT_QUOTES, 'UTF-8'); ?>
-                                        </div>
-                                    <?php endif; ?>
                                 </div>
+                                <?php if (!empty($errors['cost'])): ?>
+                                    <div class="invalid-feedback d-block">
+                                        <?php echo htmlspecialchars((string) $errors['cost'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
 
                             <div class="col-md-6">
                                 <label for="sellingPrice" class="form-label form-label-sm fw-medium text-dark">
                                     Selling price <span class="text-danger">*</span>
                                 </label>
-                                <div class="input-group">
+                                <div class="input-group has-validation">
                                     <span class="input-group-text product-addon rounded-start-3">₱</span>
                                     <input
                                         type="number"
@@ -258,17 +270,17 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                         id="sellingPrice"
                                         name="unit_price"
                                         class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['price']) ? 'is-invalid' : ''; ?>"
-                                        value="<?php echo htmlspecialchars((string) ($price ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                        value="<?php echo htmlspecialchars((string) ($price ?? '0.00'), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
                                         <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                         required
                                     >
-                                    <?php if (!empty($errors['price'])): ?>
-                                        <div class="invalid-feedback">
-                                            <?php echo htmlspecialchars((string) $errors['price'], ENT_QUOTES, 'UTF-8'); ?>
-                                        </div>
-                                    <?php endif; ?>
                                 </div>
+                                <?php if (!empty($errors['price'])): ?>
+                                    <div class="invalid-feedback d-block">
+                                        <?php echo htmlspecialchars((string) $errors['price'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
 
                             <div class="col-md-4">
@@ -281,7 +293,7 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                     id="initialStock"
                                     name="stock_qty"
                                     class="form-control product-input rounded-3 tabular-nums <?php echo !empty($errors['stock']) ? 'is-invalid' : ''; ?>"
-                                    value="<?php echo htmlspecialchars((string) ($stock ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                    value="<?php echo htmlspecialchars((string) ($stock ?? '0'), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="0"
                                     <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                     required
@@ -303,10 +315,13 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                     id="reorderLevel"
                                     name="reorder_level"
                                     class="form-control product-input rounded-3 tabular-nums"
-                                    value="<?php echo htmlspecialchars((string) ($reorderLevel ?? 10), ENT_QUOTES, 'UTF-8'); ?>"
-                                    placeholder="10"
+                                    value="<?php echo htmlspecialchars((string) ($reorderLevel ?? $defaultReorderWait), ENT_QUOTES, 'UTF-8'); ?>"
+                                    placeholder="<?php echo htmlspecialchars((string) $defaultReorderWait, ENT_QUOTES, 'UTF-8'); ?>"
                                     <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
+                                <div class="form-text small text-muted">
+                                    Store default: <span class="tabular-nums"><?php echo htmlspecialchars((string) $defaultReorderWait, ENT_QUOTES, 'UTF-8'); ?></span> units
+                                </div>
                             </div>
 
                             <div class="col-md-4">
@@ -322,11 +337,14 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                         id="taxRate"
                                         name="tax_rate"
                                         class="form-control product-input rounded-start-3 tabular-nums"
-                                        value="<?php echo htmlspecialchars((string) ($taxRate ?? 0), ENT_QUOTES, 'UTF-8'); ?>"
+                                        value="<?php echo htmlspecialchars((string) ($taxRate ?? $defaultTaxRate), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
                                         <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                     >
                                     <span class="input-group-text product-addon rounded-end-3">%</span>
+                                </div>
+                                <div class="form-text small text-muted">
+                                    Store default: <span class="tabular-nums"><?php echo htmlspecialchars($defaultTaxRate, ENT_QUOTES, 'UTF-8'); ?>%</span>
                                 </div>
                             </div>
                         </div>
@@ -351,7 +369,7 @@ include_once __DIR__ . '/../../partials/inventory-nav.php';
                                 Click to upload an image
                             </span>
                             <span class="text-muted upload-hint">
-                                PNG, JPG, WEBP, or GIF recommended
+                                PNG, JPG, WEBP, or GIF &middot; up to 5 MB
                             </span>
                             <input
                                 type="file"

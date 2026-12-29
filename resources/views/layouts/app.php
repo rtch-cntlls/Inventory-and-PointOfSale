@@ -26,6 +26,7 @@ $styleBase = (isset($_SERVER['DOCUMENT_ROOT']) && is_dir(rtrim((string) $_SERVER
     <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/inventory/create.css?v=<?php echo $cacheBust; ?>">
     <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/inventory/category.css?v=<?php echo $cacheBust; ?>">
     <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/sales/index.css?v=<?php echo $cacheBust; ?>">
+    <link rel="stylesheet" href="<?php echo $styleBase; ?>/admin/settings/index.css?v=<?php echo $cacheBust; ?>">
 </head>
 <body>
 
@@ -70,5 +71,6 @@ $styleBase = (isset($_SERVER['DOCUMENT_ROOT']) && is_dir(rtrim((string) $_SERVER
     <script src="/scripts/category-index.js" defer></script>
     <script src="/scripts/debtors.js" defer></script>
     <script src="/scripts/debtors-filters.js" defer></script>
+    <script src="/scripts/settings.js" defer></script>
 </body>
 </html>

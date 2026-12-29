@@ -51,6 +51,7 @@ $totalPages = 1;
 $dbError    = false;
 $errorRef   = '';
 $salesCards = [];
+$storeName  = 'Store Portal';
 
 // Format currency values in compact Philippine Peso notation for KPI cards.
 function formatSalesCompactPhp(float $amount, bool $withSign = false): string
@@ -128,6 +129,18 @@ $bindFilterParams = static function (PDOStatement $stmt, array $params): void {
 try {
     if (!isset($pdo) || !($pdo instanceof PDO)) {
         throw new RuntimeException('Database connection is not initialized.');
+    }
+
+    // Load store name from singleton store_settings (id = 1) for dynamic page titles.
+    try {
+        $settingsStmt   = $pdo->query("SELECT store_name FROM store_settings WHERE id = 1 LIMIT 1");
+        $settingsRow    = $settingsStmt ? $settingsStmt->fetch(PDO::FETCH_ASSOC) : false;
+        $configuredName = trim((string) ($settingsRow['store_name'] ?? ''));
+        if ($configuredName !== '') {
+            $storeName = $configuredName;
+        }
+    } catch (Throwable $e) {
+        error_log('SalesController store_settings load warning: ' . $e->getMessage());
     }
 
     // Aggregate revenue, profit, order count, and payment breakdown for the active filter set.
@@ -271,7 +284,7 @@ $salesCards = [
     ],
 ];
 
-$pageTitle   = 'Sales Transaction - Store Portal';
+$pageTitle   = 'Sales Transaction - ' . $storeName;
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/sales/index.php');
 
 if ($contentView === false || !is_file($contentView)) {

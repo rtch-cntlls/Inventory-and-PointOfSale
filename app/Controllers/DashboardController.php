@@ -23,6 +23,7 @@ $totalCategories   = 0;
 $recentSales       = [];
 $recentProducts    = [];
 $recentDebtors     = [];
+$storeName         = 'Store Portal';
 $dbError           = false;
 $dbErrorRef        = null;
 
@@ -190,6 +191,18 @@ try {
         throw new RuntimeException('Database connection is not initialized.');
     }
 
+    // Load store name from singleton store_settings (id = 1) for dynamic page titles.
+    try {
+        $settingsStmt   = $pdo->query("SELECT store_name FROM store_settings WHERE id = 1 LIMIT 1");
+        $settingsRow    = $settingsStmt ? $settingsStmt->fetch(PDO::FETCH_ASSOC) : false;
+        $configuredName = trim((string) ($settingsRow['store_name'] ?? ''));
+        if ($configuredName !== '') {
+            $storeName = $configuredName;
+        }
+    } catch (Throwable $e) {
+        error_log('DashboardController store_settings load warning: ' . $e->getMessage());
+    }
+
     $totalProducts     = (int) ($pdo->query("SELECT COUNT(*) FROM products")->fetchColumn() ?? 0);
     $inventoryValue    = (float) ($pdo->query("SELECT COALESCE(SUM(unit_price * stock_qty), 0) FROM products")->fetchColumn() ?? 0);
     $totalSalesRevenue = (float) ($pdo->query("
@@ -316,7 +329,7 @@ $statCards = [
     ],
 ];
 
-$pageTitle   = 'Dashboard - Store Portal';
+$pageTitle   = 'Dashboard - ' . $storeName;
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/dashboard/index.php');
 
 if ($contentView === false || !is_file($contentView)) {
