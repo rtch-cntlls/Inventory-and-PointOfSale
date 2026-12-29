@@ -56,6 +56,15 @@ final class AuthGuard
             $normalized = array_map('strtolower', $allowedRoles);
 
             if (!in_array($role, $normalized, true)) {
+                $helperPath = dirname(__DIR__) . '/Helpers/HttpError.php';
+                if (!class_exists('HttpError', false) && is_file($helperPath)) {
+                    require_once $helperPath;
+                }
+
+                if (class_exists('HttpError', false)) {
+                    HttpError::render(403);
+                }
+
                 http_response_code(403);
                 echo '403 Forbidden - You do not have permission to access this module.';
                 exit;

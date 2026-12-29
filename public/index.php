@@ -6,6 +6,15 @@ define('BASE_PATH', dirname(__DIR__));
 
 require_once BASE_PATH . '/bootstrap/app.php';
 require_once BASE_PATH . '/app/Middleware/AuthGuard.php';
+require_once BASE_PATH . '/app/Helpers/HttpError.php';
+
+set_exception_handler(static function (Throwable $e): void {
+    $refId = 'ERR-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+    error_log("Unhandled exception [{$refId}]: " . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+
+    $code = $e instanceof PDOException ? 503 : 500;
+    HttpError::render($code, null, $refId);
+});
 
 AuthGuard::ensureSession();
 
@@ -26,10 +35,10 @@ $routeConfig = require_once BASE_PATH . '/routes/web.php';
 $routes = is_array($routeConfig['routes'] ?? null) ? $routeConfig['routes'] : $routeConfig;
 
 if (!array_key_exists($uri, $routes)) {
-    http_response_code(404);
-    echo "<h1>404 Page Not Found</h1><p>The requested route <code>/" . htmlspecialchars($uri, ENT_QUOTES, 'UTF-8') . "</code> does not exist.</p>";
-    exit();
+    error_log("404 route miss for URI '/{$uri}'");
+    HttpError::render(404);
 }
+
 
 $entry = $routes[$uri];
 
@@ -39,7 +48,7 @@ if (is_array($entry)) {
     $allowedRoles = is_array($entry['roles'] ?? null) ? $entry['roles'] : [];
 } else {
     $target       = $entry;
-    $requiresAuth = ($uri !== 'login');
+    $requiresAuth = !in_array($uri, ['login', 'logout'], true);
     $allowedRoles = [];
 }
 
@@ -57,9 +66,9 @@ if (is_callable($target)) {
     exit();
 }
 
-$targetRel = ltrim((string) $target, '/');
+$targetRel   = ltrim((string) $target, '/');
 $projectRoot = realpath(BASE_PATH);
-$fullPath = realpath(BASE_PATH . '/' . $targetRel);
+$fullPath    = realpath(BASE_PATH . '/' . $targetRel);
 
 if (
     $targetRel === ''
@@ -68,9 +77,13 @@ if (
     || !str_starts_with($fullPath, $projectRoot . DIRECTORY_SEPARATOR)
     || !is_file($fullPath)
 ) {
-    http_response_code(500);
-    echo 'Route target missing.';
-    exit();
+    $refId = 'RTE-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+    error_log("Route target missing [{$refId}] for URI '/{$uri}' -> '{$targetRel}'");
+    HttpError::render(
+        500,
+        'This route is currently misconfigured on the server. Please notify your administrator.',
+        $refId
+    );
 }
 
 require_once $fullPath;

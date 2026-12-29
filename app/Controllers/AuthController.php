@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../Models/User.php';
+require_once __DIR__ . '/../Helpers/HttpError.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -25,10 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
     $oldUsername = $user;
 
     if ($user === '') {
-        $error['username'] = 'Username or Email is required.';
+        $error['username'] = 'Please enter your username or email address.';
     }
     if ($password === '') {
-        $error['password'] = 'Password is required.';
+        $error['password'] = 'Please enter your password.';
     }
 
     if (empty($error)) {
@@ -68,7 +69,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
                 $_SESSION['role']        = $role;
                 $_SESSION['login_count'] = (int) ($account['login_count'] ?? 0) + 1;
 
-                // Backward compatibility for existing views
                 $_SESSION['admin_id'] = (int) $account['id'];
                 $_SESSION['fullname'] = (string) $account['full_name'];
 
@@ -89,14 +89,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
                 exit();
             }
 
-            if ($account !== null && $isActive && !$hasAllowedRole) {
-                $error['general'] = 'Your account role is not authorized to sign in.';
+            if ($account !== null && !$isActive) {
+                $error['general'] = 'This account is currently disabled. Please contact your store administrator.';
+            } elseif ($account !== null && !$hasAllowedRole) {
+                $error['general'] = 'Your account role does not have portal sign-in access.';
             } else {
-                $error['general'] = 'Invalid username/email or password provided.';
+                $error['general'] = 'We could not sign you in. Check your username, email, and password and try again.';
             }
+        } catch (PDOException $e) {
+            $refId = 'AUTH-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+            error_log("AuthController DB error [{$refId}]: " . $e->getMessage());
+            $error['general'] = "Sign-in is temporarily unavailable due to a database issue (Ref: {$refId}).";
         } catch (Throwable $e) {
-            error_log('AuthController login error: ' . $e->getMessage());
-            $error['general'] = 'Unable to process sign-in right now. Please try again.';
+            $refId = 'AUTH-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+            error_log("AuthController error [{$refId}]: " . $e->getMessage());
+            $error['general'] = "Something went wrong while signing you in (Ref: {$refId}). Please try again.";
         }
     }
 }
