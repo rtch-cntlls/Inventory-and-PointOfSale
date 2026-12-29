@@ -1,10 +1,11 @@
 <?php
-$rows = is_array($salesRows ?? null) ? $salesRows : [];
+// Normalize view data and resolve asset/public prefixes for standalone or layout rendering.
+$rows        = is_array($salesRows ?? null) ? $salesRows : [];
 $summaryData = is_array($summary ?? null) ? $summary : [];
 
-$docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\') : '';
+$docRoot     = isset($_SERVER['DOCUMENT_ROOT']) ? rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\') : '';
 $projectRoot = realpath(__DIR__ . '/../../../..');
-$cacheBust = time();
+$cacheBust   = time();
 
 $publicPrefix = '/public/';
 if ($docRoot !== '' && is_dir($docRoot . '/images/products/uploads')) {
@@ -27,6 +28,7 @@ if ($projectRoot !== false) {
     }
 }
 
+// Safely resolve product thumbnails inside the uploads directory with a logo fallback.
 $resolveSalesImg = static function (array $row) use ($uploadsBase, $logoFallback, $projectRoot): string {
     $raw = trim((string) ($row['product_img'] ?? ''));
     if ($raw === '') {
@@ -40,13 +42,20 @@ $resolveSalesImg = static function (array $row) use ($uploadsBase, $logoFallback
         return $logoFallback;
     }
     if ($projectRoot !== false) {
-        $disk = $projectRoot . '/public/images/products/uploads/' . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $clean);
-        if (!is_file($disk)) {
+        $uploadRoot = realpath($projectRoot . '/public/images/products/uploads');
+        $disk       = $uploadRoot !== false ? realpath($uploadRoot . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $clean)) : false;
+        if ($disk === false || strpos($disk, $uploadRoot . DIRECTORY_SEPARATOR) !== 0 || !is_file($disk)) {
             return $logoFallback;
         }
     }
     return $uploadsBase . implode('/', array_map('rawurlencode', explode('/', $clean)));
 };
+
+// Normalize filter defaults so pagination and links preserve active query parameters.
+$search        = (string) ($search ?? '');
+$paymentFilter = (string) ($paymentFilter ?? '');
+$statusFilter  = (string) ($statusFilter ?? '');
+$rangeDays     = (int) ($rangeDays ?? 30);
 
 $buildSalesUrl = static function (array $overrides = []) use ($search, $paymentFilter, $statusFilter, $rangeDays, $page): string {
     $query = array_filter([
@@ -54,7 +63,7 @@ $buildSalesUrl = static function (array $overrides = []) use ($search, $paymentF
         'payment' => ($paymentFilter !== '' && $paymentFilter !== 'all') ? $paymentFilter : null,
         'status'  => ($statusFilter !== '' && $statusFilter !== 'all') ? $statusFilter : null,
         'range'   => $rangeDays !== 30 ? $rangeDays : null,
-        'page'    => $page > 1 ? $page : null,
+        'page'    => ($page ?? 1) > 1 ? (int) $page : null,
     ], static fn($v) => $v !== null);
 
     foreach ($overrides as $k => $v) {
@@ -73,10 +82,11 @@ $buildPageUrl = static function (int $targetPage) use ($buildSalesUrl): string {
     return $buildSalesUrl(['page' => $targetPage > 1 ? $targetPage : null]);
 };
 
+// Normalize pagination bounds and counts.
 $currentPage = max(1, (int) ($page ?? 1));
 $totalPages  = max(1, (int) ($totalPages ?? 1));
 $totalItems  = (int) ($totalRows ?? count($rows));
-$perPage     = max(1, (int) ($perPage ?? 20));
+$perPage     = max(1, (int) ($perPage ?? 10));
 $showingFrom = $totalItems > 0 ? (($currentPage - 1) * $perPage) + 1 : 0;
 $showingTo   = $totalItems > 0 ? min($totalItems, $showingFrom + count($rows) - 1) : 0;
 
@@ -91,6 +101,8 @@ $paymentLabels = [
     'transfer' => 'Transfer',
     'mixed'    => 'Split',
 ];
+
+$errorRef = trim((string) ($errorRef ?? ''));
 ?>
 
 <link rel="stylesheet" href="<?php echo htmlspecialchars($stylePrefix, ENT_QUOTES, 'UTF-8'); ?>/admin/sales/index.css?v=<?php echo $cacheBust; ?>">
@@ -118,15 +130,23 @@ $paymentLabels = [
         </div>
     </div>
 
+    <!-- Query Failure Banner -->
     <?php if (!empty($dbError)): ?>
         <div class="alert alert-warning border rounded-3 d-flex align-items-center gap-2 px-4 py-3 mb-4 small" role="alert">
             <i class="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
-            <span>Some sales figures could not be loaded from the database. Check your server error log.</span>
+            <span>
+                Some sales figures could not be loaded from the database.
+                <?php if ($errorRef !== ''): ?>
+                    Reference: <strong class="tabular-nums"><?php echo htmlspecialchars($errorRef, ENT_QUOTES, 'UTF-8'); ?></strong>.
+                <?php endif; ?>
+            </span>
         </div>
     <?php endif; ?>
 
+    <!-- KPI Summary Cards -->
     <?php require __DIR__ . '/includes/kpi_cards.php'; ?>
 
+    <!-- Filter Controls -->
     <?php require __DIR__ . '/includes/filters.php'; ?>
 
     <!-- Ledger Card -->
@@ -216,7 +236,7 @@ $paymentLabels = [
                                         &times;<?php echo number_format($qty); ?>
                                         <span class="text-muted small"><?php echo htmlspecialchars($unit, ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
-                                    <div class="small text-muted"> ₱<?php echo number_format($price, 2); ?></div>
+                                    <div class="small text-muted">₱<?php echo number_format($price, 2); ?></div>
                                 </td>
 
                                 <td class="pe-4 text-end text-nowrap tabular-nums">
@@ -244,6 +264,7 @@ $paymentLabels = [
             </table>
         </div>
 
+        <!-- Pagination Footer -->
         <div class="border-top px-4 py-3 bg-white d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div class="small text-muted tabular-nums">
                 Showing <span class="fw-semibold text-dark"><?php echo number_format($showingFrom); ?></span>&ndash;<span class="fw-semibold text-dark"><?php echo number_format($showingTo); ?></span>

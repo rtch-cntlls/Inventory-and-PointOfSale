@@ -1,23 +1,28 @@
 (function () {
+    // In-memory cart keyed by product ID.
     const cart = new Map();
 
-    const itemsEl = document.getElementById('posCartItems');
-    const emptyEl = document.getElementById('posEmptyCart');
-    const countEl = document.getElementById('posCartCount');
-    const totalEl = document.getElementById('posTotalDisplay');
-    const cartJsonEl = document.getElementById('posCartJson');
-    const checkoutBtn = document.getElementById('posCheckoutBtn');
-    const customerWrap = document.getElementById('posCustomerWrap');
+    // Cache DOM elements for cart rendering, payment switching, and checkout.
+    const itemsEl       = document.getElementById('posCartItems');
+    const emptyEl       = document.getElementById('posEmptyCart');
+    const countEl       = document.getElementById('posCartCount');
+    const totalEl       = document.getElementById('posTotalDisplay');
+    const cartJsonEl    = document.getElementById('posCartJson');
+    const checkoutBtn   = document.getElementById('posCheckoutBtn');
+    const customerWrap  = document.getElementById('posCustomerWrap');
     const customerInput = document.getElementById('posCustomerName');
-    const cashWrap = document.getElementById('posCashWrap');
-    const cashInput = document.getElementById('posCashReceived');
-    const changeEl = document.getElementById('posChangeDue');
-    const formEl = document.getElementById('posCheckoutForm');
+    const cashWrap      = document.getElementById('posCashWrap');
+    const cashInput     = document.getElementById('posCashReceived');
+    const changeEl      = document.getElementById('posChangeDue');
+    const formEl        = document.getElementById('posCheckoutForm');
 
     if (!itemsEl || !formEl) {
         return;
     }
 
+    let isSubmitting = false;
+
+    // Format currency values in Philippine Peso.
     function formatPeso(amount) {
         return '₱' + Number(amount || 0).toLocaleString('en-PH', {
             minimumFractionDigits: 2,
@@ -25,12 +30,14 @@
         });
     }
 
+    // Escape dynamic strings before injecting into ticket HTML.
     function escapeHtml(value) {
         const div = document.createElement('div');
         div.textContent = String(value);
         return div.innerHTML;
     }
 
+    // Compute rounded order total across all cart items.
     function getTotal() {
         let sum = 0;
         cart.forEach(function (item) {
@@ -39,6 +46,7 @@
         return Math.round(sum * 100) / 100;
     }
 
+    // Read tendered cash amount safely.
     function getTenderedAmount() {
         const raw = parseFloat(cashInput?.value || '0');
         return Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) / 100 : 0;
@@ -48,6 +56,7 @@
         return Boolean(document.getElementById('payCredit')?.checked);
     }
 
+    // Toggle credit customer vs. cash tender controls.
     function syncPaymentFields() {
         const isCredit = isCreditPayment();
         customerWrap?.classList.toggle('d-none', !isCredit);
@@ -60,10 +69,12 @@
         cashWrap?.classList.toggle('d-none', isCredit);
         if (cashInput && isCredit) {
             cashInput.value = '';
+            cashInput.setCustomValidity('');
         }
         updateChange();
     }
 
+    // Recalculate change due for cash orders.
     function updateChange() {
         if (!changeEl) {
             return;
@@ -72,19 +83,20 @@
             changeEl.textContent = formatPeso(0);
             return;
         }
-        const total = getTotal();
+        const total    = getTotal();
         const received = getTenderedAmount();
-        const change = received > 0 ? Math.max(0, received - total) : 0;
+        const change   = received > 0 ? Math.max(0, received - total) : 0;
         changeEl.textContent = formatPeso(change);
     }
 
+    // Render cart line items, totals, and serialized JSON payload.
     function renderCart() {
         const entries = Array.from(cart.values());
-        let totalQty = 0;
+        let totalQty    = 0;
         let totalAmount = 0;
 
         entries.forEach(function (item) {
-            totalQty += item.qty;
+            totalQty    += item.qty;
             totalAmount += item.price * item.qty;
         });
 
@@ -100,7 +112,7 @@
             }));
         }
         if (checkoutBtn) {
-            checkoutBtn.disabled = entries.length === 0;
+            checkoutBtn.disabled = entries.length === 0 || isSubmitting;
         }
 
         if (entries.length === 0) {
@@ -141,6 +153,7 @@
         updateChange();
     }
 
+    // Delegated clicks for cash presets, catalog cards, and ticket quantity controls.
     document.addEventListener('click', function (event) {
         const presetBtn = event.target.closest('.js-pos-preset');
         if (presetBtn && cashInput) {
@@ -148,26 +161,27 @@
             if (presetBtn.hasAttribute('data-exact')) {
                 cashInput.value = total.toFixed(2);
             } else {
-                const addVal = parseFloat(presetBtn.getAttribute('data-amount') || '0');
+                const addVal  = parseFloat(presetBtn.getAttribute('data-amount') || '0');
                 const current = getTenderedAmount();
                 cashInput.value = (current + addVal).toFixed(2);
             }
+            cashInput.setCustomValidity('');
             updateChange();
             return;
         }
 
         const addBtn = event.target.closest('.js-pos-add');
         if (addBtn && !addBtn.disabled) {
-            const id = parseInt(addBtn.getAttribute('data-id') || '0', 10);
+            const id    = parseInt(addBtn.getAttribute('data-id') || '0', 10);
             const stock = parseInt(addBtn.getAttribute('data-stock') || '0', 10);
-            const name = addBtn.getAttribute('data-name') || 'Product';
+            const name  = addBtn.getAttribute('data-name') || 'Product';
             const price = parseFloat(addBtn.getAttribute('data-price') || '0');
             const image = addBtn.getAttribute('data-image') || '';
             if (!id || stock <= 0) {
                 return;
             }
             const existing = cart.get(id);
-            const nextQty = Math.min(stock, (existing ? existing.qty : 0) + 1);
+            const nextQty  = Math.min(stock, (existing ? existing.qty : 0) + 1);
             cart.set(id, { id: id, name: name, price: price, stock: stock, image: image, qty: nextQty });
             renderCart();
             return;
@@ -177,7 +191,7 @@
         if (!row) {
             return;
         }
-        const id = parseInt(row.getAttribute('data-id') || '0', 10);
+        const id   = parseInt(row.getAttribute('data-id') || '0', 10);
         const item = cart.get(id);
         if (!item) {
             return;
@@ -198,10 +212,12 @@
         }
     });
 
+    // Clear all cart items and reset cash tender.
     document.querySelector('.js-pos-clear')?.addEventListener('click', function () {
         cart.clear();
         if (cashInput) {
             cashInput.value = '';
+            cashInput.setCustomValidity('');
         }
         renderCart();
     });
@@ -210,10 +226,14 @@
         radio.addEventListener('change', syncPaymentFields);
     });
 
-    cashInput?.addEventListener('input', updateChange);
+    cashInput?.addEventListener('input', function () {
+        cashInput.setCustomValidity('');
+        updateChange();
+    });
 
+    // Validate cart, credit customer, and cash tender before submitting; guard against duplicate POSTs.
     formEl.addEventListener('submit', function (event) {
-        if (cart.size === 0) {
+        if (isSubmitting || cart.size === 0) {
             event.preventDefault();
             return;
         }
@@ -222,11 +242,16 @@
             if (customerInput && customerInput.value.trim() === '') {
                 event.preventDefault();
                 customerInput.focus();
+            } else {
+                isSubmitting = true;
+                if (checkoutBtn) {
+                    checkoutBtn.disabled = true;
+                }
             }
             return;
         }
 
-        const total = getTotal();
+        const total    = getTotal();
         const tendered = getTenderedAmount();
         if (tendered > 0 && tendered < total) {
             event.preventDefault();
@@ -240,12 +265,14 @@
         if (cashInput && tendered === 0) {
             cashInput.value = total.toFixed(2);
         }
+
+        isSubmitting = true;
+        if (checkoutBtn) {
+            checkoutBtn.disabled = true;
+        }
     });
 
-    cashInput?.addEventListener('input', function () {
-        cashInput.setCustomValidity('');
-    });
-
+    // Auto-dismiss one-time flash alerts after 4.5 seconds.
     const alertEl = document.querySelector('.js-pos-alert');
     if (alertEl && typeof bootstrap !== 'undefined' && bootstrap.Alert) {
         window.setTimeout(function () {

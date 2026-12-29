@@ -68,5 +68,7 @@ $styleBase = (isset($_SERVER['DOCUMENT_ROOT']) && is_dir(rtrim((string) $_SERVER
     <script src="/scripts/stock-replenishment.js" defer></script>
     <script src="/scripts/inventory-index.js" defer></script>
     <script src="/scripts/category-index.js" defer></script>
+    <script src="/scripts/debtors.js" defer></script>
+    <script src="/scripts/debtors-filters.js" defer></script>
 </body>
 </html>

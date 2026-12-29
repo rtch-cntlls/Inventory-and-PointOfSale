@@ -48,7 +48,7 @@ if (empty($_SESSION['csrf_token'])) {
             <li class="nav-item-custom">
                 <a class="nav-link-custom <?= (strpos($currentRoute, '/sales') === 0) ? 'nav-link-active' : '' ?>" href="/sales">
                     <i class="bi bi-bar-chart-line-fill"></i>
-                    <span>Sales History</span>
+                    <span>Sales Transaction</span>
                 </a>
             </li>
         </ul>

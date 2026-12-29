@@ -1,4 +1,10 @@
 <?php
+// Ensure a CSRF token is available for the POS checkout form.
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = (string) $_SESSION['csrf_token'];
+
 $safeTitle = htmlspecialchars((string) ($pageTitle ?? 'POS Terminal - Store Portal'), ENT_QUOTES, 'UTF-8');
 $cacheBust = time();
 $docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\') : '';
@@ -26,6 +32,7 @@ $uploadsBase = ($docRoot !== '' && is_dir($docRoot . '/public/images/products/up
 $adminName = (string) ($_SESSION['full_name'] ?? $_SESSION['fullname'] ?? 'Store User');
 $adminRole = ucfirst((string) ($_SESSION['role'] ?? 'Administrator'));
 $adminInitial = strtoupper(substr((string) ($_SESSION['username'] ?? $adminName), 0, 1));
+$canRecordCredit = (bool) ($canRecordCredit ?? true);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -53,7 +60,7 @@ $adminInitial = strtoupper(substr((string) ($_SESSION['username'] ?? $adminName)
         <div class="d-flex align-items-center gap-3">
             <div class="d-flex align-items-center gap-2">
                 <span class="pos-brand-mark rounded-3 d-inline-flex align-items-center justify-content-center">
-                    <img src="/public/img/logo.png" alt="logo" width="25" class="rounded">
+                    <img src="<?php echo htmlspecialchars($placeholderSrc, ENT_QUOTES, 'UTF-8'); ?>" alt="logo" width="25" class="rounded">
                 </span>
                 <div>
                     <div class="fw-bold text-dark lh-sm">Point of Sale</div>
@@ -212,6 +219,7 @@ $adminInitial = strtoupper(substr((string) ($_SESSION['username'] ?? $adminName)
             </div>
 
             <form action="/pos" method="POST" id="posCheckoutForm" class="d-flex flex-column flex-grow-1">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="checkout" value="1">
                 <input type="hidden" name="cart_json" id="posCartJson" value="[]">
 
@@ -226,7 +234,12 @@ $adminInitial = strtoupper(substr((string) ($_SESSION['username'] ?? $adminName)
                         <input type="radio" class="btn-check" name="payment_method" id="payCash" value="cash" checked>
                         <label for="payCash">Cash</label>
 
-                        <input type="radio" class="btn-check" name="payment_method" id="payCredit" value="credit">
+                        <input type="radio"
+                               class="btn-check"
+                               name="payment_method"
+                               id="payCredit"
+                               value="credit"
+                               <?php echo !$canRecordCredit ? 'disabled' : ''; ?>>
                         <label for="payCredit">Credit</label>
                     </div>
 
@@ -284,6 +297,6 @@ $adminInitial = strtoupper(substr((string) ($_SESSION['username'] ?? $adminName)
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="/scripts/pos.js" defer></script>
+<script src="/scripts/pos.js?v=<?php echo $cacheBust; ?>" defer></script>
 </body>
 </html>

@@ -31,18 +31,6 @@ $includesDir = __DIR__ . '/includes';
 
 <?php require $includesDir . '/kpi_cards.php'; ?>
 
-
-<div class="row g-3 mb-3 align-items-stretch">
-    <div class="col-xl-4">
-        <?php require $includesDir . '/calendar_widget.php'; ?>
-    </div>
-    <div class="col-xl-8">
-        <div class="h-100">
-            <?php require $includesDir . '/recent_sales.php'; ?>
-        </div>
-    </div>
-</div>
-
 <div class="row g-3 mb-3 align-items-stretch dashboard-chart-row">
     <div class="col-xl-8">
         <div class="h-100">
@@ -52,6 +40,17 @@ $includesDir = __DIR__ . '/includes';
     <div class="col-xl-4">
         <div class="h-100">
             <?php require $includesDir . '/value_vs_sales_pie.php'; ?>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3 align-items-stretch">
+    <div class="col-xl-4">
+        <?php require $includesDir . '/calendar_widget.php'; ?>
+    </div>
+    <div class="col-xl-8">
+        <div class="h-100">
+            <?php require $includesDir . '/recent_sales.php'; ?>
         </div>
     </div>
 </div>

@@ -1,4 +1,5 @@
 <?php
+// Normalize incoming filter values and detect active filter states.
 $search        = (string) ($search ?? '');
 $paymentFilter = strtolower((string) ($paymentFilter ?? 'all'));
 $statusFilter  = strtolower((string) ($statusFilter ?? 'all'));
@@ -10,6 +11,7 @@ $hasRange   = ($rangeDays !== 30);
 $hasSearch  = ($search !== '');
 $hasAny     = ($hasPayment || $hasStatus || $hasRange || $hasSearch);
 
+// Display labels for filter dropdown triggers, options, and active chips.
 $paymentLabels = [
     'cash'   => 'Cash',
     'credit' => 'Credit',
@@ -33,6 +35,7 @@ $rangeText   = $rangeLabels[$rangeDays] ?? 'Last 30 days';
 ?>
 
 <div class="filter-bar mb-4">
+    <!-- Filter Form: Syncs dropdown selections into hidden inputs and submits GET /sales -->
     <form method="GET" action="/sales" id="salesFilterForm" class="d-flex flex-wrap align-items-center gap-2">
         <input type="hidden" name="payment" id="salesPaymentInput" value="<?php echo htmlspecialchars($hasPayment ? $paymentFilter : 'all', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="status" id="salesStatusInput" value="<?php echo htmlspecialchars($hasStatus ? $statusFilter : 'all', ENT_QUOTES, 'UTF-8'); ?>">
@@ -207,7 +210,7 @@ $rangeText   = $rangeLabels[$rangeDays] ?? 'Last 30 days';
             </div>
         </div>
 
-        <!-- Apply / Reset -->
+        <!-- Apply & Reset Actions -->
         <button type="submit" class="btn btn-sm btn-dark rounded-3 px-3 fw-medium text-white border-dark">
             Apply
         </button>
@@ -219,6 +222,7 @@ $rangeText   = $rangeLabels[$rangeDays] ?? 'Last 30 days';
         <?php endif; ?>
     </form>
 
+    <!-- Active Filter Chips -->
     <?php if ($hasAny): ?>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
             <span class="small text-muted">Active filters:</span>
@@ -250,6 +254,7 @@ $rangeText   = $rangeLabels[$rangeDays] ?? 'Last 30 days';
 </div>
 
 <script>
+// Update hidden filter inputs and submit the form immediately when a dropdown option or reset is clicked.
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('salesFilterForm');
     if (!form) return;

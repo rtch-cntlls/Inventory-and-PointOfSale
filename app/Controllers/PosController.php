@@ -1,17 +1,55 @@
 <?php
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+declare(strict_types=1);
 
+// Load database connection, access guard, error renderer, and required models.
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../Middleware/AuthGuard.php';
+require_once __DIR__ . '/../Helpers/HttpError.php';
 require_once __DIR__ . '/../Models/Category.php';
 
-$categoryModel = new Category($pdo);
-$categories = $categoryModel->getAll();
+// Enforce authentication and allow admin, manager, and cashier roles on the POS terminal.
+AuthGuard::enforce(['admin', 'manager', 'cashier'], '/');
 
+// Resolve current role and compute fine-grained POS permissions.
+$currentRole     = AuthGuard::currentRole();
+$canUsePos       = in_array($currentRole, ['admin', 'manager', 'cashier'], true);
+$canRecordCredit = in_array($currentRole, ['admin', 'manager', 'cashier'], true);
+
+if (!$canUsePos) {
+    HttpError::render(403);
+}
+
+// Constant-time CSRF verification for checkout POST submissions.
+$verifyCsrf = static function (): bool {
+    $sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
+    $postedToken  = (string) ($_POST['csrf_token'] ?? '');
+    return $sessionToken !== '' && $postedToken !== '' && hash_equals($sessionToken, $postedToken);
+};
+
+// Generate a short reference ID for server logs and safe user-facing error messages.
+$makeErrorRef = static function (): string {
+    return 'POS-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+};
+
+// Initialize Category model with error handling.
+$categoryModel = null;
+
+try {
+    if (!isset($pdo) || !($pdo instanceof PDO)) {
+        throw new RuntimeException('Database connection is not initialized.');
+    }
+
+    $categoryModel = new Category($pdo);
+} catch (Throwable $e) {
+    $refId = $makeErrorRef();
+    error_log("PosController init error [{$refId}]: " . $e->getMessage());
+    HttpError::render(503, 'POS database connection is currently unavailable.', $refId);
+}
+
+// Pull and clear one-time flash messages from the session.
 $flashSuccess = '';
-$flashError = '';
+$flashError   = '';
 
 if (!empty($_SESSION['pos_flash_success'])) {
     $flashSuccess = (string) $_SESSION['pos_flash_success'];
@@ -22,12 +60,17 @@ if (!empty($_SESSION['pos_flash_error'])) {
     unset($_SESSION['pos_flash_error']);
 }
 
+// Handle POS checkout inside a guarded PDO transaction.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
-    $rawCart = json_decode((string) ($_POST['cart_json'] ?? '[]'), true);
-    $paymentMethod = ($_POST['payment_method'] ?? 'cash') === 'credit' ? 'credit' : 'cash';
-    $customerName = trim((string) ($_POST['customer_name'] ?? ''));
+    if (!$verifyCsrf()) {
+        HttpError::render(403, 'Invalid or expired form token. Please refresh and try again.');
+    }
+
+    $rawCart        = json_decode((string) ($_POST['cart_json'] ?? '[]'), true);
+    $paymentMethod  = ($_POST['payment_method'] ?? 'cash') === 'credit' ? 'credit' : 'cash';
+    $customerName   = trim((string) ($_POST['customer_name'] ?? ''));
     $amountTendered = max(0.0, (float) ($_POST['amount_tendered'] ?? 0));
-    $cashierId = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+    $cashierId      = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 
     if (!is_array($rawCart) || empty($rawCart)) {
         $_SESSION['pos_flash_error'] = 'Your cart is empty. Add at least one item before checkout.';
@@ -35,14 +78,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
         exit();
     }
 
-    if ($paymentMethod === 'credit' && $customerName === '') {
-        $_SESSION['pos_flash_error'] = 'Customer name is required for credit / debt sales.';
-        header('Location: /pos');
-        exit();
+    if ($paymentMethod === 'credit') {
+        if (!$canRecordCredit) {
+            HttpError::render(403);
+        }
+        if ($customerName === '') {
+            $_SESSION['pos_flash_error'] = 'Customer name is required for credit / debt sales.';
+            header('Location: /pos');
+            exit();
+        }
     }
 
+    // Aggregate quantities per product ID to prevent duplicate-line overselling.
     $requestedQty = [];
     foreach ($rawCart as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
         $pid = (int) ($item['id'] ?? 0);
         $qty = (int) ($item['qty'] ?? 0);
         if ($pid > 0 && $qty > 0) {
@@ -59,6 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
     try {
         $pdo->beginTransaction();
 
+        // Lock product rows with FOR UPDATE so concurrent checkouts cannot oversell stock.
         $placeholders = implode(',', array_fill(0, count($requestedQty), '?'));
         $stmt = $pdo->prepare(
             "SELECT id, name, cost_price, unit_price, tax_rate, stock_qty
@@ -67,23 +120,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
              FOR UPDATE"
         );
         $stmt->execute(array_keys($requestedQty));
-        $rows = $stmt->fetchAll();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $productsById = [];
         foreach ($rows as $row) {
             $productsById[(int) $row['id']] = $row;
         }
 
-        $lineItems = [];
+        $lineItems      = [];
         $subtotalAmount = 0.0;
-        $taxAmount = 0.0;
-        $totalAmount = 0.0;
+        $taxAmount      = 0.0;
+        $totalAmount    = 0.0;
 
         foreach ($requestedQty as $pid => $qty) {
             if (!isset($productsById[$pid])) {
                 throw new RuntimeException('One of the products no longer exists or is inactive.');
             }
-            $row = $productsById[$pid];
+
+            $row       = $productsById[$pid];
             $available = (int) $row['stock_qty'];
             if ($qty > $available) {
                 throw new RuntimeException("Insufficient stock for {$row['name']} ({$available} left).");
@@ -91,16 +145,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
 
             $costPrice = (float) $row['cost_price'];
             $unitPrice = (float) $row['unit_price'];
-            $taxRate = (float) $row['tax_rate'];
+            $taxRate   = (float) $row['tax_rate'];
 
             $lineSubtotal = round($unitPrice * $qty, 2);
-            $lineTax = round($lineSubtotal * ($taxRate / 100), 2);
-            $lineTotal = round($lineSubtotal + $lineTax, 2);
-            $lineProfit = round($lineSubtotal - ($costPrice * $qty), 2);
+            $lineTax      = round($lineSubtotal * ($taxRate / 100), 2);
+            $lineTotal    = round($lineSubtotal + $lineTax, 2);
+            $lineProfit   = round($lineSubtotal - ($costPrice * $qty), 2);
 
             $subtotalAmount = round($subtotalAmount + $lineSubtotal, 2);
-            $taxAmount = round($taxAmount + $lineTax, 2);
-            $totalAmount = round($totalAmount + $lineTotal, 2);
+            $taxAmount      = round($taxAmount + $lineTax, 2);
+            $totalAmount    = round($totalAmount + $lineTotal, 2);
 
             $lineItems[] = [
                 'id'            => $pid,
@@ -114,19 +168,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
             ];
         }
 
+        // Reject partial cash tenders when a non-zero amount is provided.
         if ($paymentMethod === 'cash' && $amountTendered > 0 && $amountTendered < $totalAmount) {
             throw new RuntimeException('Cash received is less than the order total.');
         }
 
-        $receiptNo = 'POS-' . date('YmdHis') . '-' . random_int(100, 999);
-        $paymentStatus = $paymentMethod === 'credit' ? 'unpaid' : 'paid';
+        $receiptNo         = 'POS-' . date('YmdHis') . '-' . random_int(100, 999);
+        $paymentStatus     = $paymentMethod === 'credit' ? 'unpaid' : 'paid';
         $effectiveTendered = $paymentMethod === 'cash'
             ? ($amountTendered > 0 ? $amountTendered : $totalAmount)
             : 0.00;
-        $changeDue = $paymentMethod === 'cash'
+        $changeDue         = $paymentMethod === 'cash'
             ? round(max(0.0, $effectiveTendered - $totalAmount), 2)
             : 0.00;
 
+        // Insert sale header.
         $insertSale = $pdo->prepare(
             "INSERT INTO sales (
                 receipt_no, cashier_id, customer_name, payment_method, payment_status,
@@ -148,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
         ]);
         $saleId = (int) $pdo->lastInsertId();
 
+        // Prepare line-item, stock deduction, and inventory movement statements.
         $insertSaleItem = $pdo->prepare(
             "INSERT INTO sale_items (
                 sale_id, product_id, qty_sold, cost_price, unit_price,
@@ -191,6 +248,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
             ]);
         }
 
+        // Create credit/debt header and line items when payment method is credit.
         if ($paymentMethod === 'credit') {
             $insertDebt = $pdo->prepare(
                 "INSERT INTO debts (
@@ -220,61 +278,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout'])) {
         }
 
         $pdo->commit();
-    } catch (Throwable $e) {
+    } catch (RuntimeException $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         $_SESSION['pos_flash_error'] = $e->getMessage();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $refId = $makeErrorRef();
+        error_log("POS checkout error [{$refId}]: " . $e->getMessage());
+        $_SESSION['pos_flash_error'] = "Unable to complete checkout right now (Ref: {$refId}).";
     }
 
     header('Location: /pos');
     exit();
 }
 
+// Load active categories and filtered catalog items for the POS grid.
+$categories       = [];
+$products         = [];
 $selectedCategory = trim((string) ($_GET['category'] ?? ''));
-$search = trim((string) ($_GET['search'] ?? ''));
+$search           = trim((string) ($_GET['search'] ?? ''));
 
-$sql = "SELECT
-            p.id,
-            p.sku,
-            p.barcode,
-            p.name,
-            p.brand,
-            p.unit,
-            p.pack_size,
-            p.description,
-            p.unit_price,
-            p.stock_qty,
-            p.reorder_level,
-            p.product_img,
-            c.name AS category_name
-        FROM products p
-        LEFT JOIN categories c ON c.id = p.category_id
-        WHERE p.is_active = 1";
-$params = [];
+try {
+    $categories = $categoryModel->getAll();
 
-if ($selectedCategory !== '') {
-    if (ctype_digit($selectedCategory)) {
-        $sql .= " AND p.category_id = ?";
-        $params[] = (int) $selectedCategory;
-    } else {
-        $sql .= " AND c.name = ?";
-        $params[] = $selectedCategory;
+    $sql = "SELECT
+                p.id,
+                p.sku,
+                p.barcode,
+                p.name,
+                p.brand,
+                p.unit,
+                p.pack_size,
+                p.description,
+                p.unit_price,
+                p.stock_qty,
+                p.reorder_level,
+                p.product_img,
+                c.name AS category_name
+            FROM products p
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE p.is_active = 1";
+    $params = [];
+
+    if ($selectedCategory !== '') {
+        if (ctype_digit($selectedCategory)) {
+            $sql .= " AND p.category_id = ?";
+            $params[] = (int) $selectedCategory;
+        } else {
+            $sql .= " AND c.name = ?";
+            $params[] = $selectedCategory;
+        }
     }
-}
-if ($search !== '') {
-    $like = '%' . $search . '%';
-    $sql .= " AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.brand LIKE ?)";
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-}
-$sql .= " ORDER BY p.name ASC";
+    if ($search !== '') {
+        $like     = '%' . $search . '%';
+        $sql     .= " AND (p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.brand LIKE ?)";
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+    }
+    $sql .= " ORDER BY p.name ASC";
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$products = $stmt->fetchAll();
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+    $refId = $makeErrorRef();
+    error_log("POS catalog load error [{$refId}]: " . $e->getMessage());
+    $flashError = "Unable to load POS catalog right now (Ref: {$refId}).";
+}
 
+// Render the POS terminal view.
 $pageTitle = 'POS Terminal - Store Portal';
 require_once __DIR__ . '/../../resources/views/pages/pos/index.php';
