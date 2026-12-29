@@ -1,5 +1,14 @@
 <?php
-$currentRoute = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$currentRoute = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/');
+$roleLabel = ucfirst(strtolower((string) ($_SESSION['role'] ?? 'user')));
+$displayName = (string) ($_SESSION['full_name'] ?? $_SESSION['fullname'] ?? 'Store User');
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 
 <aside id="sidebarMenu" class="app-sidebar">
@@ -49,7 +58,7 @@ $currentRoute = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
             <li class="nav-item-custom">
                 <a class="nav-link-custom <?= (strpos($currentRoute, '/debtors') === 0) ? 'nav-link-active' : '' ?>" href="/debtors">
                     <i class="bi bi-people"></i>
-                    <span>Debtors & Credit</span>
+                    <span>Debtors &amp; Credit</span>
                 </a>
             </li>
             <li class="nav-item-custom">
@@ -64,17 +73,23 @@ $currentRoute = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
     <div class="sidebar-footer">
         <div class="user-profile-card">
             <div class="user-avatar">
-                <?php echo strtoupper(substr($_SESSION['username'] ?? 'U', 0, 1)); ?>
+                <?php echo htmlspecialchars(strtoupper(substr((string) ($_SESSION['username'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8'); ?>
             </div>
             <div class="overflow-hidden flex-grow-1">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="overflow-hidden">
-                        <div class="user-profile-name"><?php echo htmlspecialchars($_SESSION['fullname'] ?? 'Store User'); ?></div>
-                        <div class="user-profile-role">Administrator</div>
+                        <div class="user-profile-name"><?php echo htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8'); ?></div>
+                        <div class="user-profile-role"><?php echo htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8'); ?></div>
                     </div>
-                    <a class="btn btn-sm btn-light border border-subtle text-danger px-3 py-2 rounded-2 shadow-none transition-hover" href="/logout.php" title="Sign Out">
-                        <i class="bi bi-box-arrow-right" style="font-size: 0.8125rem;"></i>
-                    </a>
+                    <form method="POST" action="/logout" class="m-0">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <button type="submit"
+                                class="btn btn-sm btn-light border border-subtle text-danger px-3 py-2 rounded-2 shadow-none transition-hover"
+                                title="Sign Out"
+                                aria-label="Sign Out">
+                            <i class="bi bi-box-arrow-right" style="font-size: 0.8125rem;"></i>
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>

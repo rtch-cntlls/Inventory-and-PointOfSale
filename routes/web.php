@@ -1,11 +1,15 @@
 <?php
 
 return [
-    'login'            => 'resources/views/pages/auth/login.php',
-    'dashboard'        => 'app/Controllers/DashboardController.php',
-    'pos'              => 'app/Controllers/PosController.php',
-    'sales'              => 'app/Controllers/SalesController.php',
-    'inventory'        => 'app/Controllers/InventoryController.php',
-    'inventory/create' => 'app/Controllers/ProductController.php',
-    'category'         => 'app/Controllers/CategoryController.php',
+    'routes' => [
+        'login'            => ['path' => 'resources/views/pages/auth/login.php', 'auth' => false],
+        'dashboard'        => ['path' => 'app/Controllers/DashboardController.php', 'auth' => true],
+        'pos'              => ['path' => 'app/Controllers/PosController.php', 'auth' => true, 'roles' => ['admin', 'manager', 'cashier']],
+        'sales'            => ['path' => 'app/Controllers/SalesController.php', 'auth' => true, 'roles' => ['admin', 'manager']],
+        'inventory'        => ['path' => 'app/Controllers/InventoryController.php', 'auth' => true, 'roles' => ['admin', 'manager']],
+        'inventory/create' => ['path' => 'app/Controllers/ProductController.php', 'auth' => true, 'roles' => ['admin', 'manager']],
+        'category'         => ['path' => 'app/Controllers/CategoryController.php', 'auth' => true, 'roles' => ['admin', 'manager']],
+        'logout'           => 'app/Controllers/LogoutController.php',
+
+    ],
 ];
