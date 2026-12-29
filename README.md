@@ -1,4 +1,4 @@
-# Inventory, POS & Credit Ledger System
+# Inventory, POS & Credit Ledger Management System
 
 A web application for managing retail inventory, counter checkouts, sales history, and customer credit ledgers, designed to streamline store operations.
 
@@ -7,7 +7,7 @@ The application was built using vanilla PHP MVC, Bootstrap 5, SweetAlert2, and P
 ## Project Information
 | Detail | Description |
 | :--- | :--- |
-| Project Category | Full-Stack Web Application |
+| Project Category | Web Application |
 | Application | Inventory, POS & Credit Ledger System |
 | Developed | 2026 |
 | Platform | Web |
@@ -39,13 +39,6 @@ The application was built using vanilla PHP MVC, Bootstrap 5, SweetAlert2, and P
 | :---: | :---: |
 | <img src="public/img/readme/inventory.png" alt="Inventory" width="420"> | <img src="public/img/readme/sales.png" alt="Sales History" width="420"> |
 
-<details>
-<summary>More views (Debtors &amp; Credit)</summary>
-
-- **Debtors &amp; Credit:** `<img src="public/img/readme/credit.png" alt="Debtors & Credit" width="720">`
-
-</details>
-
 ## Getting Started
 Follow these steps to run the project locally.
 
@@ -57,4 +50,4 @@ Follow these steps to run the project locally.
 ### Installation
 1. Clone the repository
 ```bash
-git clone [https://github.com/rtch-cntlls/Store-Portal.git](https://github.com/rtch-cntlls/Store-Portal.git)
+git clone https://github.com/rtch-cntlls/Inventory-and-Point-of-Sale.git
