@@ -1,6 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../Middleware/AuthGuard.php';
+require_once __DIR__ . '/../Helpers/HttpError.php';
+
+AuthGuard::enforce(['admin', 'manager'], '/');
+
+$allowedRoles = ['admin', 'manager'];
+$currentRole  = AuthGuard::currentRole();
+
+if (!in_array($currentRole, $allowedRoles, true)) {
+    HttpError::render(403);
+}
 
 $totalProducts     = 0;
 $inventoryValue    = 0.0;
@@ -11,6 +24,7 @@ $recentSales       = [];
 $recentProducts    = [];
 $recentDebtors     = [];
 $dbError           = false;
+$dbErrorRef        = null;
 
 $growthWindows = [7, 15, 30];
 $growthData = [
@@ -23,83 +37,93 @@ $chartSeries = [];
 
 function computeWindowGrowth(PDO $pdo, string $sql, int $days): array
 {
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        'days_a'      => $days,
-        'days_b'      => $days,
-        'double_days' => $days * 2,
-    ]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: ['current_val' => 0, 'previous_val' => 0];
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            'days_a'      => $days,
+            'days_b'      => $days,
+            'double_days' => $days * 2,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: ['current_val' => 0, 'previous_val' => 0];
 
-    $current  = (float) ($row['current_val'] ?? 0);
-    $previous = (float) ($row['previous_val'] ?? 0);
+        $current  = (float) ($row['current_val'] ?? 0);
+        $previous = (float) ($row['previous_val'] ?? 0);
 
-    if ($previous == 0.0) {
-        if ($current == 0.0) {
-            return ['percent' => 0.0, 'direction' => 'flat', 'label' => '0.0%'];
+        if ($previous == 0.0) {
+            if ($current == 0.0) {
+                return ['percent' => 0.0, 'direction' => 'flat', 'label' => '0.0%'];
+            }
+            return ['percent' => 100.0, 'direction' => 'up', 'label' => 'New'];
         }
-        return ['percent' => 100.0, 'direction' => 'up', 'label' => 'New'];
+
+        $percent   = (($current - $previous) / abs($previous)) * 100;
+        $direction = $percent > 0 ? 'up' : ($percent < 0 ? 'down' : 'flat');
+        $sign      = $percent > 0 ? '+' : '';
+
+        return [
+            'percent'   => round($percent, 1),
+            'direction' => $direction,
+            'label'     => $sign . number_format($percent, 1) . '%',
+        ];
+    } catch (Throwable $e) {
+        error_log('Dashboard growth window error (' . $days . 'd): ' . $e->getMessage());
+        return ['percent' => 0.0, 'direction' => 'flat', 'label' => '0.0%'];
     }
-
-    $percent   = (($current - $previous) / abs($previous)) * 100;
-    $direction = $percent > 0 ? 'up' : ($percent < 0 ? 'down' : 'flat');
-    $sign      = $percent > 0 ? '+' : '';
-
-    return [
-        'percent'   => round($percent, 1),
-        'direction' => $direction,
-        'label'     => $sign . number_format($percent, 1) . '%',
-    ];
 }
 
 function buildDailyChartSeries(PDO $pdo, int $days): array
 {
-    $startDate = (new DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
-    $buckets = [];
-    for ($i = 0; $i < $days; $i++) {
-        $dt = $startDate->modify('+' . $i . ' days');
-        $key = $dt->format('Y-m-d');
-        $buckets[$key] = [
-            'date'           => $key,
-            'label'          => $dt->format('M j'),
-            'sales_revenue'  => 0.0,
-            'products_added' => 0,
-        ];
-    }
-
-    $fromSql = $startDate->format('Y-m-d 00:00:00');
-
-    $salesStmt = $pdo->prepare("
-        SELECT DATE(s.sold_at) AS day_key, COALESCE(SUM(si.line_total), 0) AS revenue
-        FROM sale_items si
-        JOIN sales s ON s.id = si.sale_id
-        WHERE s.payment_status NOT IN ('voided', 'refunded')
-          AND s.sold_at >= :from_date
-        GROUP BY DATE(s.sold_at)
-    ");
-    $salesStmt->execute(['from_date' => $fromSql]);
-    foreach ($salesStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $key = (string) ($row['day_key'] ?? '');
-        if (isset($buckets[$key])) {
-            $buckets[$key]['sales_revenue'] = (float) ($row['revenue'] ?? 0);
+    try {
+        $startDate = (new DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
+        $buckets = [];
+        for ($i = 0; $i < $days; $i++) {
+            $dt  = $startDate->modify('+' . $i . ' days');
+            $key = $dt->format('Y-m-d');
+            $buckets[$key] = [
+                'date'           => $key,
+                'label'          => $dt->format('M j'),
+                'sales_revenue'  => 0.0,
+                'products_added' => 0,
+            ];
         }
-    }
 
-    $prodStmt = $pdo->prepare("
-        SELECT DATE(created_at) AS day_key, COUNT(*) AS added_count
-        FROM products
-        WHERE created_at >= :from_date
-        GROUP BY DATE(created_at)
-    ");
-    $prodStmt->execute(['from_date' => $fromSql]);
-    foreach ($prodStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $key = (string) ($row['day_key'] ?? '');
-        if (isset($buckets[$key])) {
-            $buckets[$key]['products_added'] = (int) ($row['added_count'] ?? 0);
+        $fromSql = $startDate->format('Y-m-d 00:00:00');
+
+        $salesStmt = $pdo->prepare("
+            SELECT DATE(s.sold_at) AS day_key, COALESCE(SUM(si.line_total), 0) AS revenue
+            FROM sale_items si
+            JOIN sales s ON s.id = si.sale_id
+            WHERE s.payment_status NOT IN ('voided', 'refunded')
+              AND s.sold_at >= :from_date
+            GROUP BY DATE(s.sold_at)
+        ");
+        $salesStmt->execute(['from_date' => $fromSql]);
+        foreach ($salesStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $key = (string) ($row['day_key'] ?? '');
+            if (isset($buckets[$key])) {
+                $buckets[$key]['sales_revenue'] = (float) ($row['revenue'] ?? 0);
+            }
         }
-    }
 
-    return array_values($buckets);
+        $prodStmt = $pdo->prepare("
+            SELECT DATE(created_at) AS day_key, COUNT(*) AS added_count
+            FROM products
+            WHERE created_at >= :from_date
+            GROUP BY DATE(created_at)
+        ");
+        $prodStmt->execute(['from_date' => $fromSql]);
+        foreach ($prodStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $key = (string) ($row['day_key'] ?? '');
+            if (isset($buckets[$key])) {
+                $buckets[$key]['products_added'] = (int) ($row['added_count'] ?? 0);
+            }
+        }
+
+        return array_values($buckets);
+    } catch (Throwable $e) {
+        error_log('Dashboard chart series error (' . $days . 'd): ' . $e->getMessage());
+        return [];
+    }
 }
 
 function formatCompactStat(float $amount, string $prefix = ''): string
@@ -120,8 +144,8 @@ function formatCompactStat(float $amount, string $prefix = ''): string
 
 function formatExactStat(float $amount, string $prefix = ''): string
 {
-    $sign = $amount < 0 ? '-' : '';
-    $abs  = abs($amount);
+    $sign      = $amount < 0 ? '-' : '';
+    $abs       = abs($amount);
     $formatted = $prefix !== '' ? number_format($abs, 2) : number_format((int) round($abs));
 
     return $sign . $prefix . $formatted;
@@ -162,6 +186,10 @@ $sqlCategoriesGrowth = "
 ";
 
 try {
+    if (!isset($pdo) || !($pdo instanceof PDO)) {
+        throw new RuntimeException('Database connection is not initialized.');
+    }
+
     $totalProducts     = (int) ($pdo->query("SELECT COUNT(*) FROM products")->fetchColumn() ?? 0);
     $inventoryValue    = (float) ($pdo->query("SELECT COALESCE(SUM(unit_price * stock_qty), 0) FROM products")->fetchColumn() ?? 0);
     $totalSalesRevenue = (float) ($pdo->query("
@@ -198,7 +226,7 @@ try {
         ORDER BY si.id DESC
         LIMIT 5
     ");
-    $recentSales = $stmtSales->fetchAll();
+    $recentSales = $stmtSales->fetchAll(PDO::FETCH_ASSOC);
 
     $stmtProducts = $pdo->query("
         SELECT
@@ -213,7 +241,7 @@ try {
         ORDER BY p.id DESC
         LIMIT 3
     ");
-    $recentProducts = $stmtProducts->fetchAll();
+    $recentProducts = $stmtProducts->fetchAll(PDO::FETCH_ASSOC);
 
     $stmtDebtors = $pdo->query("
         SELECT
@@ -225,10 +253,12 @@ try {
         ORDER BY id DESC
         LIMIT 3
     ");
-    $recentDebtors = $stmtDebtors->fetchAll();
-} catch (\PDOException $e) {
-    $dbError = true;
-    error_log('Dashboard query error: ' . $e->getMessage());
+    $recentDebtors = $stmtDebtors->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
+    $dbError    = true;
+    $dbErrorRef = 'DSH-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+    error_log("Dashboard controller error [{$dbErrorRef}]: " . $e->getMessage());
+
     $fallback = ['percent' => 0.0, 'direction' => 'flat', 'label' => '0.0%'];
     foreach ($growthWindows as $days) {
         $growthData['products'][$days]   = $fallback;
@@ -243,6 +273,9 @@ $valueVsSales = [
     'inventory_value'     => $inventoryValue,
     'total_sales_revenue' => $totalSalesRevenue,
 ];
+
+$canManageCatalog = in_array($currentRole, ['admin', 'manager'], true);
+$canViewAdminMeta = $currentRole === 'admin';
 
 $statCards = [
     [
@@ -283,7 +316,16 @@ $statCards = [
     ],
 ];
 
-$pageTitle   = "Dashboard - Store Portal";
+$pageTitle   = 'Dashboard - Store Portal';
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/dashboard/index.php');
 
-require_once __DIR__ . '/../../resources/views/layouts/app.php';
+if ($contentView === false || !is_file($contentView)) {
+    HttpError::render(500, 'Dashboard view is missing on the server.');
+}
+
+$layoutPath = __DIR__ . '/../../resources/views/layouts/app.php';
+if (!is_file($layoutPath)) {
+    HttpError::render(500, 'Application layout is missing on the server.');
+}
+
+require_once $layoutPath;

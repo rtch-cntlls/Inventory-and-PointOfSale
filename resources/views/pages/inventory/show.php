@@ -1,4 +1,5 @@
 <?php
+// Normalize core product identifiers and catalog attributes across legacy and current column aliases.
 $productId    = (int) ($product['id'] ?? $product['Product_ID'] ?? 0);
 $rawName      = (string) ($product['product_name'] ?? $product['Name'] ?? 'Unnamed Product');
 $productName  = ucwords(strtolower($rawName));
@@ -16,12 +17,14 @@ $reorderLevel = (int) ($product['reorder_level'] ?? 10);
 $isActive     = (int) ($product['is_active'] ?? 1) === 1;
 $description  = trim((string) ($product['description'] ?? $product['Description'] ?? ''));
 
+// Normalize pricing, stock, sales, and credit counters.
 $unitPrice    = (float) ($product['product_price'] ?? $product['unit_price'] ?? $product['Price'] ?? 0);
 $costPrice    = (float) ($product['cost_price'] ?? $product['Cost_Price'] ?? 0);
 $stockQty     = (int) ($product['product_stock'] ?? $product['stock_qty'] ?? $product['Stock'] ?? 0);
 $soldQty      = (int) ($product['total_quantity_sold'] ?? $product['Total_Quantity_Sold'] ?? 0);
 $debtCount    = (int) ($product['total_debt_entries'] ?? $product['Total_Debt_Count'] ?? 0);
 
+// Calculate unit margin, markup, inventory valuation, and projected gross profit.
 $unitProfit   = $unitPrice - $costPrice;
 $marginPct    = $unitPrice > 0 ? (($unitProfit / $unitPrice) * 100) : 0.0;
 $markupPct    = $costPrice > 0 ? (($unitProfit / $costPrice) * 100) : 0.0;
@@ -29,12 +32,14 @@ $stockCostVal = $costPrice * max(0, $stockQty);
 $stockSellVal = $unitPrice * max(0, $stockQty);
 $projectedGp  = $stockSellVal - $stockCostVal;
 
+// Prefer realized revenue/profit aggregates when provided; fall back to estimated revenue.
 $hasActualRevenue    = array_key_exists('total_revenue', $product ?? []) || array_key_exists('Total_Revenue', $product ?? []);
 $estSalesRev         = $hasActualRevenue
     ? (float) ($product['total_revenue'] ?? $product['Total_Revenue'] ?? 0)
     : ($unitPrice * max(0, $soldQty));
 $totalProfitRealized = (float) ($product['total_profit'] ?? $product['Total_Profit'] ?? 0);
 
+// Compute stock availability badge styling and icon metadata.
 $isOut        = ($stockQty <= 0);
 $isLow        = (!$isOut && $stockQty <= $reorderLevel);
 $statusClass  = !$isActive ? 'is-out' : ($isOut ? 'is-out' : ($isLow ? 'is-low' : 'is-active'));
@@ -43,10 +48,12 @@ $statusIcon   = !$isActive
     ? 'bi-slash-circle-fill'
     : ($isOut ? 'bi-exclamation-circle-fill' : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'));
 
+// Resolve public asset paths for both document-root and /public-prefixed deployments.
 $projectRoot  = realpath(__DIR__ . '/../../../../');
 $docRoot      = isset($_SERVER['DOCUMENT_ROOT']) ? rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\') : '';
 $hasPublicDir = ($docRoot !== '' && is_dir($docRoot . '/public/img'));
 
+// Locate the fallback logo asset across common image extensions.
 $placeholderRel = 'img/logo';
 if ($projectRoot !== false) {
     $basePlaceholder = $projectRoot . '/public/img/logo';
@@ -61,6 +68,7 @@ if ($projectRoot !== false) {
 }
 $placeholderSrc = ($hasPublicDir ? '/public/' : '/') . $placeholderRel;
 
+// Validate that the uploaded product image stays inside the uploads directory before rendering.
 $rawImg       = trim((string) ($product['product_img'] ?? $product['Product_Img'] ?? ''));
 $cleanImg     = ltrim((string) preg_replace('#^(public/)?images/products/uploads/#i', '', $rawImg), '/');
 $uploadDisk   = realpath(__DIR__ . '/../../../../public/images/products/uploads');
@@ -72,12 +80,14 @@ $hasImage = (
     && is_file($targetDisk)
 );
 
+// Encode each path segment so filenames with spaces or special characters remain safe URLs.
 $uploadsBase = ($docRoot !== '' && is_dir($docRoot . '/public/images/products/uploads'))
     ? '/public/images/products/uploads/'
     : '/images/products/uploads/';
 $encodedPath = implode('/', array_map('rawurlencode', explode('/', $cleanImg)));
 $imageSrc    = $hasImage ? $uploadsBase . $encodedPath : $placeholderSrc;
 
+// Build header metadata line parts.
 $metaHeaderParts = array_filter([
     'SKU: ' . $skuCode,
     $barcode !== '' ? 'Barcode: ' . $barcode : null,
@@ -85,6 +95,7 @@ $metaHeaderParts = array_filter([
     $category,
 ]);
 
+// Normalize movement summary metrics and human-readable movement type labels.
 $movements       = is_array($movements ?? null) ? $movements : [];
 $movementSummary = is_array($movementSummary ?? null) ? $movementSummary : [];
 $totalIn         = (int) ($movementSummary['total_in'] ?? 0);
@@ -104,7 +115,7 @@ $movementLabels = [
 ?>
 
 <div class="product-detail-page">
-    <!-- Top Bar -->
+    <!-- Top Bar: Product title, status badge, metadata, and back navigation -->
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-2">
         <div class="d-flex align-items-center gap-3">
             <div>
@@ -129,7 +140,7 @@ $movementLabels = [
         </a>
     </div>
 
-    <!-- KPI Strip -->
+    <!-- KPI Strip: Price, margin, stock, and sales highlights -->
     <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
         <div class="col">
             <div class="card widget-card border-0 rounded-4 bg-white h-100">
@@ -204,7 +215,7 @@ $movementLabels = [
 
     <!-- Main Workspace -->
     <div class="row g-4 align-items-start">
-        <!-- Left Column: Media & Metadata -->
+        <!-- Left Column: Product Media, Description & Catalog Metadata -->
         <div class="col-lg-4">
             <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                 <div class="detail-media-frame d-flex align-items-center justify-content-center p-4 border-bottom">
@@ -273,6 +284,7 @@ $movementLabels = [
 
         <!-- Right Column: Financial Breakdown, Activity & Movement Log -->
         <div class="col-lg-8">
+            <!-- Valuation & Projected Gross Profit -->
             <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                 <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
                     <div>
@@ -310,6 +322,7 @@ $movementLabels = [
                 </div>
             </div>
 
+            <!-- Realized Sales & Credit Ledger Totals -->
             <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                 <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
                     <div>
@@ -363,6 +376,7 @@ $movementLabels = [
                 </div>
             </div>
 
+            <!-- Inventory Movement Log -->
             <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
                 <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
@@ -401,6 +415,7 @@ $movementLabels = [
                                 <tbody>
                                     <?php foreach ($movements as $move): ?>
                                         <?php
+                                        // Normalize each movement row for display.
                                         $typeKey    = strtolower((string) ($move['movement_type'] ?? 'adjustment'));
                                         $typeLabel  = $movementLabels[$typeKey] ?? ucfirst($typeKey);
                                         $delta      = (int) ($move['qty_delta'] ?? 0);

@@ -1,6 +1,8 @@
 (function () {
+    // Cache the inventory card flag used when server-side stock validation fails.
     const inventoryCard = document.querySelector('.widget-card[data-invalid-stock]');
 
+    // Initialize Bootstrap dropdowns with viewport boundary and fixed Popper strategy so menus never clip inside tables.
     function initDropdowns() {
         if (typeof bootstrap === 'undefined' || !bootstrap.Dropdown) {
             return;
@@ -14,17 +16,50 @@
         });
     }
 
-    function confirmDelete(productId, productName) {
-        if (typeof Swal === 'undefined') {
+    // Submit a CSRF-protected POST delete request (with fallback to GET link if no token is present).
+    function submitDelete(productId, csrfToken) {
+        if (!csrfToken) {
             window.location.href = `/inventory?id=${encodeURIComponent(productId)}&action=delete`;
             return;
         }
 
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/inventory';
+
+        const fields = {
+            csrf_token: csrfToken,
+            delete_product: '1',
+            id: String(productId)
+        };
+
+        Object.entries(fields).forEach(function ([name, value]) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        HTMLFormElement.prototype.submit.call(form);
+    }
+
+    // Confirm product deletion using SweetAlert2 when available, or native confirm as fallback.
+    function confirmDelete(productId, productName, csrfToken) {
         const safeName = productName ? ` "${productName}"` : '';
+        const message  = `Remove${safeName} from inventory? This action cannot be undone.`;
+
+        if (typeof Swal === 'undefined') {
+            if (window.confirm(message)) {
+                submitDelete(productId, csrfToken);
+            }
+            return;
+        }
 
         Swal.fire({
             title: 'Delete Product?',
-            text: `Remove${safeName} from inventory? This action cannot be undone.`,
+            text: message,
             showCancelButton: true,
             buttonsStyling: false,
             cancelButtonText: 'Cancel',
@@ -39,11 +74,12 @@
             }
         }).then(function (result) {
             if (result.isConfirmed) {
-                window.location.href = `/inventory?id=${encodeURIComponent(productId)}&action=delete`;
+                submitDelete(productId, csrfToken);
             }
         });
     }
 
+    // Show a validation alert when the controller re-renders after an invalid restock submission.
     function showInvalidStockAlert() {
         if (!inventoryCard || inventoryCard.getAttribute('data-invalid-stock') !== '1') {
             return;
@@ -68,6 +104,7 @@
         });
     }
 
+    // Delegate delete clicks across desktop table rows and mobile cards.
     document.addEventListener('click', function (event) {
         const deleteBtn = event.target.closest('.js-delete-product');
         if (!deleteBtn) {
@@ -80,17 +117,29 @@
         }
 
         const productName = deleteBtn.getAttribute('data-product-name') || '';
-        confirmDelete(productId, productName);
+        const csrfToken   = deleteBtn.getAttribute('data-csrf-token') || '';
+        confirmDelete(productId, productName, csrfToken);
     });
 
+    // Close the edit modal on Escape while preserving active query filters if present.
     document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape' && document.querySelector('.edit-modal-backdrop')) {
-            window.location.href = '/inventory';
+        if (event.key === 'Escape') {
+            const editBackdrop = document.querySelector('.edit-modal-backdrop');
+            if (editBackdrop) {
+                window.location.href = editBackdrop.getAttribute('data-cancel-url') || '/inventory';
+            }
         }
     });
 
-    document.addEventListener('DOMContentLoaded', function () {
+    // Run initialization immediately if DOM is already ready, or on DOMContentLoaded.
+    function onReady() {
         initDropdowns();
         showInvalidStockAlert();
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', onReady);
+    } else {
+        onReady();
+    }
 })();

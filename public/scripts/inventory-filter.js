@@ -1,32 +1,46 @@
 (function () {
+    // Cache the filter form and required controls; exit safely if not on the inventory page.
     const form = document.getElementById('inventoryFilterForm');
     if (!form) {
         return;
     }
 
-    const categoryInput   = document.getElementById('categoryInput');
-    const dateFromInput   = document.getElementById('dateFromInput');
-    const dateToInput     = document.getElementById('dateToInput');
-    const dateDisplay     = document.getElementById('dateRangeDisplay');
-    const rangeHint       = document.getElementById('rangeSelectionHint');
-    const clearRangeBtn   = document.getElementById('clearDateRangeBtn');
+    const categoryInput = document.getElementById('categoryInput');
+    const dateFromInput = document.getElementById('dateFromInput');
+    const dateToInput   = document.getElementById('dateToInput');
+    const searchInput   = form.querySelector('input[name="search"]');
+    const dateDisplay   = document.getElementById('dateRangeDisplay');
+    const rangeHint     = document.getElementById('rangeSelectionHint');
+    const clearRangeBtn = document.getElementById('clearDateRangeBtn');
 
     const monthNames = [
         'January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December'
     ];
 
+    // Parse a YYYY-MM-DD string into a local Date; return null when invalid or empty.
     function parseIsoDate(value) {
-        if (!value) {
-            return new Date();
+        if (!value || typeof value !== 'string') {
+            return null;
         }
-        const parts = value.split('-').map(Number);
-        if (parts.length !== 3 || parts.some(Number.isNaN)) {
-            return new Date();
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+        if (!match) {
+            return null;
         }
-        return new Date(parts[0], parts[1] - 1, parts[2]);
+
+        const year  = Number(match[1]);
+        const month = Number(match[2]) - 1;
+        const day   = Number(match[3]);
+        const dt    = new Date(year, month, day);
+
+        // Reject overflow dates such as 2026-02-31.
+        if (dt.getFullYear() !== year || dt.getMonth() !== month || dt.getDate() !== day) {
+            return null;
+        }
+        return dt;
     }
 
+    // Format a Date instance into YYYY-MM-DD for hidden query inputs.
     function formatIsoDate(dateObj) {
         const y = dateObj.getFullYear();
         const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -34,20 +48,31 @@
         return `${y}-${m}-${d}`;
     }
 
+    // Format an ISO date string for compact UI labels.
     function formatDisplayDate(iso) {
-        if (!iso) {
+        const dt = parseIsoDate(iso);
+        if (!dt) {
             return '';
         }
-        const d = parseIsoDate(iso);
-        return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+        return dt.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
     }
 
-    let startMonthCursor = parseIsoDate(dateFromInput.value);
-    let endMonthCursor   = parseIsoDate(dateToInput.value || dateFromInput.value);
+    // Normalize month cursors to the 1st of the month so setMonth() never skips months.
+    function toMonthStart(dateObj) {
+        const base = dateObj || new Date();
+        return new Date(base.getFullYear(), base.getMonth(), 1);
+    }
 
+    const initialFrom = parseIsoDate(dateFromInput ? dateFromInput.value : '');
+    const initialTo   = parseIsoDate(dateToInput ? dateToInput.value : '');
+
+    let startMonthCursor = toMonthStart(initialFrom || initialTo);
+    let endMonthCursor   = toMonthStart(initialTo || initialFrom);
+
+    // Keep the trigger label and selection hint in sync with hidden date inputs.
     function syncRangeLabels() {
-        const fromVal = dateFromInput.value;
-        const toVal   = dateToInput.value;
+        const fromVal = dateFromInput ? dateFromInput.value.trim() : '';
+        const toVal   = dateToInput ? dateToInput.value.trim() : '';
 
         if (dateDisplay) {
             if (fromVal || toVal) {
@@ -68,6 +93,7 @@
         }
     }
 
+    // Render one calendar grid (start or end) with active and in-range day styling.
     function renderGrid(cursor, containerId, titleId, kind) {
         const container = document.getElementById(containerId);
         const titleEl   = document.getElementById(titleId);
@@ -79,7 +105,10 @@
         const month    = cursor.getMonth();
         const firstDay = new Date(year, month, 1).getDay();
         const numDays  = new Date(year, month + 1, 0).getDate();
-        const active   = kind === 'start' ? dateFromInput.value : dateToInput.value;
+
+        const fromIso = dateFromInput ? dateFromInput.value.trim() : '';
+        const toIso   = dateToInput ? dateToInput.value.trim() : '';
+        const active  = kind === 'start' ? fromIso : toIso;
 
         titleEl.textContent = `${monthNames[month]} ${year}`;
 
@@ -95,7 +124,13 @@
                 } else if (day <= numDays) {
                     const iso        = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                     const isSelected = iso === active;
-                    const classes    = ['range-day', isSelected ? 'is-selected' : ''].join(' ').trim();
+                    const inRange    = fromIso !== '' && toIso !== '' && iso >= fromIso && iso <= toIso;
+                    const classes    = [
+                        'range-day',
+                        inRange ? 'is-in-range' : '',
+                        isSelected ? 'is-selected' : ''
+                    ].filter(Boolean).join(' ');
+
                     html += `<td><button type="button" class="${classes}" data-range-kind="${kind}" data-range-date="${iso}">${day}</button></td>`;
                     day++;
                 } else {
@@ -112,17 +147,26 @@
         container.innerHTML = html;
     }
 
+    // Re-render both month grids and update summary text.
     function renderAll() {
         renderGrid(startMonthCursor, 'startCalendarContainer', 'startMonthTitle', 'start');
         renderGrid(endMonthCursor, 'endCalendarContainer', 'endMonthTitle', 'end');
         syncRangeLabels();
     }
 
+    // Delegate clicks inside the filter form for category selection, reset, navigation, days, and presets.
     form.addEventListener('click', function (event) {
+        const resetBtn = event.target.closest('[data-category-reset]');
+        if (resetBtn && categoryInput) {
+            categoryInput.value = '';
+            HTMLFormElement.prototype.submit.call(form);
+            return;
+        }
+
         const catBtn = event.target.closest('[data-category-select]');
-        if (catBtn) {
+        if (catBtn && categoryInput) {
             categoryInput.value = catBtn.dataset.categorySelect || '';
-            form.submit();
+            HTMLFormElement.prototype.submit.call(form);
             return;
         }
 
@@ -130,15 +174,16 @@
         if (navBtn) {
             const delta  = Number(navBtn.dataset.calendarNav || 0);
             const target = navBtn.dataset.calendarType === 'end' ? endMonthCursor : startMonthCursor;
-            target.setMonth(target.getMonth() + delta);
+            target.setMonth(target.getMonth() + delta, 1);
             renderAll();
             return;
         }
 
         const dayBtn = event.target.closest('[data-range-date]');
-        if (dayBtn) {
+        if (dayBtn && dateFromInput && dateToInput) {
             const kind = dayBtn.dataset.rangeKind;
-            const iso  = dayBtn.dataset.rangeDate;
+            const iso  = dayBtn.dataset.rangeDate || '';
+
             if (kind === 'start') {
                 dateFromInput.value = iso;
                 if (dateToInput.value && dateToInput.value < iso) {
@@ -155,7 +200,7 @@
         }
 
         const presetBtn = event.target.closest('[data-preset]');
-        if (presetBtn) {
+        if (presetBtn && dateFromInput && dateToInput) {
             const preset = presetBtn.dataset.preset;
             const now    = new Date();
             const endIso = formatIsoDate(now);
@@ -164,25 +209,35 @@
             if (preset === 'month') {
                 startDate = new Date(now.getFullYear(), now.getMonth(), 1);
             } else {
-                const days = Number(preset || 7);
+                const days = Math.max(1, Number(preset || 7));
                 startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
             }
 
             dateFromInput.value = formatIsoDate(startDate);
             dateToInput.value   = endIso;
-            startMonthCursor    = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
-            endMonthCursor      = new Date(now.getFullYear(), now.getMonth(), 1);
+            startMonthCursor    = toMonthStart(startDate);
+            endMonthCursor      = toMonthStart(now);
             renderAll();
         }
     });
 
-    if (clearRangeBtn) {
+    // Clear selected date bounds without submitting until the user applies.
+    if (clearRangeBtn && dateFromInput && dateToInput) {
         clearRangeBtn.addEventListener('click', function () {
             dateFromInput.value = '';
             dateToInput.value   = '';
-            startMonthCursor    = new Date();
-            endMonthCursor      = new Date();
+            startMonthCursor    = toMonthStart(new Date());
+            endMonthCursor      = toMonthStart(new Date());
             renderAll();
+        });
+    }
+
+    // Optional: clear active search smoothly when using native clear (X) on type="search".
+    if (searchInput) {
+        searchInput.addEventListener('search', function () {
+            if (searchInput.value === '') {
+                HTMLFormElement.prototype.submit.call(form);
+            }
         });
     }
 

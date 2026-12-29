@@ -1,26 +1,52 @@
 (function () {
+    // Track in-flight delete submissions per form to prevent duplicate POSTs on rapid clicks.
+    const submittingForms = new WeakSet();
+
+    // Submit the delete form using the native prototype so a child input named "submit" cannot shadow it.
+    function submitDeleteForm(form, triggerBtn) {
+        if (!form || submittingForms.has(form)) {
+            return;
+        }
+
+        submittingForms.add(form);
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+        }
+
+        HTMLFormElement.prototype.submit.call(form);
+    }
+
+    // Delegate clicks from both desktop and mobile category delete buttons.
     document.addEventListener('click', function (event) {
         const deleteBtn = event.target.closest('.js-delete-category');
-        if (!deleteBtn) {
+        if (!deleteBtn || deleteBtn.disabled) {
             return;
         }
 
         const form = deleteBtn.closest('.js-category-delete-form');
-        if (!form) {
+        if (!form || submittingForms.has(form)) {
             return;
         }
 
-        const categoryName = deleteBtn.getAttribute('data-category-name') || '';
-        const label = categoryName ? ` "${categoryName}"` : '';
+        // Prevent accidental submission if the button is ever changed to type="submit".
+        event.preventDefault();
 
+        const categoryName = (deleteBtn.getAttribute('data-category-name') || '').trim();
+        const label        = categoryName ? ` "${categoryName}"` : '';
+        const message      = `Remove${label}? Linked products will become uncategorized.`;
+
+        // Fallback to native confirm when SweetAlert2 is unavailable.
         if (typeof Swal === 'undefined') {
-            form.submit();
+            if (window.confirm(message)) {
+                submitDeleteForm(form, deleteBtn);
+            }
             return;
         }
 
+        // Open confirmation dialog styled to match the portal's clean SaaS surfaces.
         Swal.fire({
             title: 'Delete Category?',
-            text: `Remove${label}? Linked products will become uncategorized.`,
+            text: message,
             showCancelButton: true,
             buttonsStyling: false,
             cancelButtonText: 'Cancel',
@@ -35,7 +61,7 @@
             }
         }).then(function (result) {
             if (result.isConfirmed) {
-                form.submit();
+                submitDeleteForm(form, deleteBtn);
             }
         });
     });

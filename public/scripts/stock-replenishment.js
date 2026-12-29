@@ -6,18 +6,20 @@
     const saveBtn   = document.getElementById('saveStockBtn');
     const form      = document.getElementById('stockForm');
 
-    if (!backdrop || !form) {
+    if (!backdrop || !form || !saveBtn) {
         return;
     }
 
     const baseStock = parseInt(backdrop.getAttribute('data-current-stock') || '0', 10) || 0;
     const unitLabel = (backdrop.getAttribute('data-unit') || 'units').trim() || 'units';
+    const cancelUrl = backdrop.getAttribute('data-cancel-url') || '/inventory';
+
+    let isSubmitting = false;
 
     function syncStockPreview() {
         if (!input || !preview) {
             return;
         }
-
         const addQty    = parseInt(input.value, 10);
         const validAdd  = Number.isFinite(addQty) && addQty > 0 ? addQty : 0;
         const nextTotal = baseStock + validAdd;
@@ -27,55 +29,51 @@
             : `New total: ${baseStock.toLocaleString()} ${unitLabel}`;
     }
 
-    function confirmStockUpdate() {
-        const val = input ? input.value.trim() : '';
-        const qty = Number(val);
+    function submitFormOnce() {
+        if (isSubmitting) {
+            return;
+        }
+        isSubmitting = true;
+        saveBtn.disabled = true;
 
-        if (val === '' || !Number.isInteger(qty) || qty < 1) {
-            Swal.fire({
-                title: 'Invalid Quantity',
-                text: 'Enter a whole number greater than 0 to replenish stock.',
-                buttonsStyling: false,
-                confirmButtonText: 'Got it',
-                customClass: {
-                    popup: 'rounded-3 border shadow-sm p-4 text-start',
-                    title: 'fs-5 fw-semibold text-dark text-start p-0 mb-2',
-                    htmlContainer: 'small text-secondary text-start m-0 mb-4 p-0',
-                    actions: 'w-100 justify-content-end m-0',
-                    confirmButton: 'btn btn-dark btn-sm px-4 py-2 rounded-3 fw-medium'
-                }
-            });
+        // Avoid shadowing native form.submit() if an input is named "submit".
+        HTMLFormElement.prototype.submit.call(form);
+    }
+
+    function confirmStockUpdate() {
+        if (isSubmitting || saveBtn.disabled) {
             return;
         }
 
-        if (costInput) {
-            const costVal = costInput.value.trim();
-            const costNum = Number(costVal);
-            if (costVal === '' || !Number.isFinite(costNum) || costNum < 0) {
-                Swal.fire({
-                    title: 'Invalid Cost Basis',
-                    text: 'Unit cost must be 0.00 or higher.',
-                    buttonsStyling: false,
-                    confirmButtonText: 'Got it',
-                    customClass: {
-                        popup: 'rounded-3 border shadow-sm p-4 text-start',
-                        title: 'fs-5 fw-semibold text-dark text-start p-0 mb-2',
-                        htmlContainer: 'small text-secondary text-start m-0 mb-4 p-0',
-                        actions: 'w-100 justify-content-end m-0',
-                        confirmButton: 'btn btn-dark btn-sm px-4 py-2 rounded-3 fw-medium'
-                    }
-                });
-                return;
-            }
+        const val = input ? input.value.trim() : '';
+        const qty = Number(val);
+        if (val === '' || !Number.isInteger(qty) || qty < 1) {
+            window.alert('Enter a whole number greater than 0 to replenish stock.');
+            return;
         }
 
-        const costText = costInput && costInput.value.trim() !== ''
-            ? ` at ₱${Number(costInput.value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cost basis`
-            : '';
+        let costText = '';
+        if (costInput && costInput.value.trim() !== '') {
+            const costNum = Number(costInput.value.trim());
+            if (!Number.isFinite(costNum) || costNum < 0) {
+                window.alert('Unit cost must be 0.00 or higher.');
+                return;
+            }
+            costText = ` at ₱${costNum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cost basis`;
+        }
+
+        const msg = `Add ${qty.toLocaleString()} ${unitLabel}${costText} to this product's on-hand stock?`;
+
+        if (typeof Swal === 'undefined') {
+            if (window.confirm(msg)) {
+                submitFormOnce();
+            }
+            return;
+        }
 
         Swal.fire({
             title: 'Confirm Replenishment',
-            text: `Add ${qty.toLocaleString()} ${unitLabel}${costText} to this product's on-hand stock?`,
+            text: msg,
             showCancelButton: true,
             buttonsStyling: false,
             cancelButtonText: 'Cancel',
@@ -90,7 +88,7 @@
             }
         }).then((result) => {
             if (result.isConfirmed) {
-                form.submit();
+                submitFormOnce();
             }
         });
     }
@@ -100,13 +98,11 @@
         syncStockPreview();
     }
 
-    if (saveBtn) {
-        saveBtn.addEventListener('click', confirmStockUpdate);
-    }
+    saveBtn.addEventListener('click', confirmStockUpdate);
 
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape' && document.querySelector('.stock-modal-backdrop')) {
-            window.location.href = '/inventory';
+            window.location.href = cancelUrl;
         }
     });
 })();

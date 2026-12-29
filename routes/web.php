@@ -10,6 +10,5 @@ return [
         'inventory/create' => ['path' => 'app/Controllers/ProductController.php', 'auth' => true, 'roles' => ['admin', 'manager']],
         'category'         => ['path' => 'app/Controllers/CategoryController.php', 'auth' => true, 'roles' => ['admin', 'manager']],
         'logout'           => 'app/Controllers/LogoutController.php',
-
     ],
 ];

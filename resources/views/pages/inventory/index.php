@@ -1,7 +1,21 @@
-<?php include_once __DIR__ . '/../../partials/inventory-nav.php'; ?>
-<?php include_once __DIR__ . '/../../pages/inventory/includes/filter.php'; ?>
-
 <?php
+// Resolve role-based permissions with a session fallback for safe partial rendering.
+$viewRole          = strtolower((string) ($_SESSION['role'] ?? ''));
+$canEditCatalog    = $canEditCatalog ?? in_array($viewRole, ['admin', 'manager'], true);
+$canRestock        = $canRestock ?? in_array($viewRole, ['admin', 'manager'], true);
+$canDeleteProducts = $canDeleteProducts ?? ($viewRole === 'admin');
+
+// Ensure a CSRF token is available for delete actions.
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = (string) $_SESSION['csrf_token'];
+
+// Shared inventory navigation and filter bar.
+include_once __DIR__ . '/../../partials/inventory-nav.php';
+include_once __DIR__ . '/../../pages/inventory/includes/filter.php';
+
+// Normalize pagination metadata safely.
 $totalProducts = (int) ($totalProducts ?? (is_array($products ?? null) ? count($products) : 0));
 $perPage       = max(1, (int) ($perPage ?? 10));
 $currentPage   = max(1, (int) ($currentPage ?? 1));
@@ -10,6 +24,7 @@ $offset        = max(0, (int) ($offset ?? 0));
 $showingFrom   = $totalProducts > 0 ? ($offset + 1) : 0;
 $showingTo     = $totalProducts > 0 ? min($totalProducts, $offset + count($products ?? [])) : 0;
 
+// Build pagination URLs while stripping modal/action parameters.
 $buildPageUrl = static function (int $page): string {
     $params = $_GET;
     unset($params['id'], $params['action']);
@@ -21,9 +36,10 @@ $windowStart = max(1, $currentPage - 2);
 $windowEnd   = min($totalPages, $currentPage + 2);
 ?>
 
+<!-- Success flash alert -->
 <?php if (!empty($flashSuccess)): ?>
     <div class="alert alert-success border rounded-3 d-flex align-items-center justify-content-between gap-3 px-4 py-3 mb-3 inventory-alert-success js-inventory-alert"
-        role="alert">
+         role="alert">
         <div class="d-flex align-items-center gap-3 min-w-0">
             <div class="inventory-alert-icon rounded-2 d-flex align-items-center justify-content-center flex-shrink-0">
                 <i class="bi bi-check-circle-fill"></i>
@@ -33,12 +49,32 @@ $windowEnd   = min($totalPages, $currentPage + 2);
             </div>
         </div>
         <button type="button"
-            class="btn-close shadow-none flex-shrink-0"
-            data-bs-dismiss="alert"
-            aria-label="Dismiss alert"></button>
+                class="btn-close shadow-none flex-shrink-0"
+                data-bs-dismiss="alert"
+                aria-label="Dismiss alert"></button>
     </div>
 <?php endif; ?>
 
+<!-- Error flash alert (surfaces DB/validation/restock/delete failures) -->
+<?php if (!empty($flashError)): ?>
+    <div class="alert alert-danger border rounded-3 d-flex align-items-center justify-content-between gap-3 px-4 py-3 mb-3 js-inventory-alert"
+         role="alert">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="inventory-alert-icon rounded-2 d-flex align-items-center justify-content-center flex-shrink-0">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+            </div>
+            <div class="small fw-medium text-dark mb-0">
+                <?php echo htmlspecialchars((string) $flashError, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        </div>
+        <button type="button"
+                class="btn-close shadow-none flex-shrink-0"
+                data-bs-dismiss="alert"
+                aria-label="Dismiss alert"></button>
+    </div>
+<?php endif; ?>
+
+<!-- Main Inventory Card -->
 <div class="card widget-card border rounded-3 bg-white overflow-hidden"
      data-invalid-stock="<?php echo (!empty($showModal) && $product === null) ? '1' : '0'; ?>">
     <div class="card-header widget-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -103,7 +139,8 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                 : ($isOut ? 'bi-exclamation-circle-fill' : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'));
                             $statusText  = !$isActive ? 'Inactive' : ($isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock'));
 
-                            $metaParts = array_filter([$brand, $packSize]);
+                            $metaParts   = array_filter([$brand, $packSize]);
+                            $hasRowMenus = $canRestock || $canEditCatalog || $canDeleteProducts;
                             ?>
                             <tr>
                                 <td class="ps-4">
@@ -164,43 +201,52 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                             <span>View</span>
                                         </a>
 
-                                        <div class="dropdown position-static">
-                                            <button type="button"
-                                                    class="btn inventory-more rounded-3 px-2 py-1 inv-tip"
-                                                    data-tip="More actions"
-                                                    data-bs-toggle="dropdown"
-                                                    data-bs-boundary="viewport"
-                                                    data-bs-popper-config='{"strategy":"fixed"}'
-                                                    aria-expanded="false"
-                                                    aria-label="More actions">
-                                                <i class="bi bi-three-dots-vertical"></i>
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end filter-menu rounded-3 p-2 inventory-action-menu">
-                                                <li>
-                                                    <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
-                                                       href="/inventory?id=<?php echo $productId; ?>&action=productModal">
-                                                        <i class="bi bi-plus-circle text-dark"></i>
-                                                        <span>Add Stock</span>
-                                                    </a>
-                                                </li>
-                                                <li>
-                                                    <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
-                                                       href="/inventory?id=<?php echo $productId; ?>&action=editModal">
-                                                        <i class="bi bi-pencil text-dark"></i>
-                                                        <span>Edit Product</span>
-                                                    </a>
-                                                </li>
-                                                <li>
-                                                    <button type="button"
-                                                            class="dropdown-item filter-option inventory-menu-danger rounded-3 d-flex align-items-center gap-2 js-delete-product"
-                                                            data-product-id="<?php echo $productId; ?>"
-                                                            data-product-name="<?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>">
-                                                        <i class="bi bi-trash-fill"></i>
-                                                        <span>Delete Product</span>
-                                                    </button>
-                                                </li>
-                                            </ul>
-                                        </div>
+                                        <?php if ($hasRowMenus): ?>
+                                            <div class="dropdown position-static">
+                                                <button type="button"
+                                                        class="btn inventory-more rounded-3 px-2 py-1 inv-tip"
+                                                        data-tip="More actions"
+                                                        data-bs-toggle="dropdown"
+                                                        data-bs-boundary="viewport"
+                                                        data-bs-popper-config='{"strategy":"fixed"}'
+                                                        aria-expanded="false"
+                                                        aria-label="More actions">
+                                                    <i class="bi bi-three-dots-vertical"></i>
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end filter-menu rounded-3 p-2 inventory-action-menu">
+                                                    <?php if ($canRestock): ?>
+                                                        <li>
+                                                            <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
+                                                               href="/inventory?id=<?php echo $productId; ?>&action=productModal">
+                                                                <i class="bi bi-plus-circle text-dark"></i>
+                                                                <span>Add Stock</span>
+                                                            </a>
+                                                        </li>
+                                                    <?php endif; ?>
+                                                    <?php if ($canEditCatalog): ?>
+                                                        <li>
+                                                            <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
+                                                               href="/inventory?id=<?php echo $productId; ?>&action=editModal">
+                                                                <i class="bi bi-pencil text-dark"></i>
+                                                                <span>Edit Product</span>
+                                                            </a>
+                                                        </li>
+                                                    <?php endif; ?>
+                                                    <?php if ($canDeleteProducts): ?>
+                                                        <li>
+                                                            <button type="button"
+                                                                    class="dropdown-item filter-option inventory-menu-danger rounded-3 d-flex align-items-center gap-2 js-delete-product"
+                                                                    data-product-id="<?php echo $productId; ?>"
+                                                                    data-product-name="<?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>"
+                                                                    data-csrf-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+                                                                <i class="bi bi-trash-fill"></i>
+                                                                <span>Delete Product</span>
+                                                            </button>
+                                                        </li>
+                                                    <?php endif; ?>
+                                                </ul>
+                                            </div>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                             </tr>
@@ -231,6 +277,7 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                         ? 'bi-slash-circle-fill'
                         : ($isOut ? 'bi-exclamation-circle-fill' : ($isLow ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'));
                     $statusText  = !$isActive ? 'Inactive' : ($isOut ? 'Out of Stock' : ($isLow ? 'Low Stock' : 'In Stock'));
+                    $hasRowMenus = $canRestock || $canEditCatalog || $canDeleteProducts;
                     ?>
                     <div class="inventory-mobile-card rounded-3 border p-3 bg-white">
                         <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
@@ -286,42 +333,51 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                 <span>View Details</span>
                             </a>
 
-                            <div class="dropdown">
-                                <button type="button"
-                                        class="btn inventory-more rounded-3 px-3 py-2"
-                                        data-bs-toggle="dropdown"
-                                        data-bs-boundary="viewport"
-                                        data-bs-popper-config='{"strategy":"fixed"}'
-                                        aria-expanded="false"
-                                        aria-label="More actions">
-                                    <i class="bi bi-three-dots-vertical"></i>
-                                </button>
-                                <ul class="dropdown-menu dropdown-menu-end filter-menu rounded-3 p-2 inventory-action-menu">
-                                    <li>
-                                        <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
-                                           href="/inventory?id=<?php echo $productId; ?>&action=productModal">
-                                            <i class="bi bi-plus-circle text-dark"></i>
-                                            <span>Add Stock</span>
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
-                                           href="/inventory?id=<?php echo $productId; ?>&action=editModal">
-                                            <i class="bi bi-pencil text-dark"></i>
-                                            <span>Edit Product</span>
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <button type="button"
-                                                class="dropdown-item filter-option inventory-menu-danger rounded-3 d-flex align-items-center gap-2 js-delete-product"
-                                                data-product-id="<?php echo $productId; ?>"
-                                                data-product-name="<?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>">
-                                            <i class="bi bi-trash-fill"></i>
-                                            <span>Delete Product</span>
-                                        </button>
-                                    </li>
-                                </ul>
-                            </div>
+                            <?php if ($hasRowMenus): ?>
+                                <div class="dropdown">
+                                    <button type="button"
+                                            class="btn inventory-more rounded-3 px-3 py-2"
+                                            data-bs-toggle="dropdown"
+                                            data-bs-boundary="viewport"
+                                            data-bs-popper-config='{"strategy":"fixed"}'
+                                            aria-expanded="false"
+                                            aria-label="More actions">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end filter-menu rounded-3 p-2 inventory-action-menu">
+                                        <?php if ($canRestock): ?>
+                                            <li>
+                                                <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
+                                                   href="/inventory?id=<?php echo $productId; ?>&action=productModal">
+                                                    <i class="bi bi-plus-circle text-dark"></i>
+                                                    <span>Add Stock</span>
+                                                </a>
+                                            </li>
+                                        <?php endif; ?>
+                                        <?php if ($canEditCatalog): ?>
+                                            <li>
+                                                <a class="dropdown-item filter-option rounded-3 d-flex align-items-center gap-2"
+                                                   href="/inventory?id=<?php echo $productId; ?>&action=editModal">
+                                                    <i class="bi bi-pencil text-dark"></i>
+                                                    <span>Edit Product</span>
+                                                </a>
+                                            </li>
+                                        <?php endif; ?>
+                                        <?php if ($canDeleteProducts): ?>
+                                            <li>
+                                                <button type="button"
+                                                        class="dropdown-item filter-option inventory-menu-danger rounded-3 d-flex align-items-center gap-2 js-delete-product"
+                                                        data-product-id="<?php echo $productId; ?>"
+                                                        data-product-name="<?php echo htmlspecialchars($productName, ENT_QUOTES, 'UTF-8'); ?>"
+                                                        data-csrf-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+                                                    <i class="bi bi-trash-fill"></i>
+                                                    <span>Delete Product</span>
+                                                </button>
+                                            </li>
+                                        <?php endif; ?>
+                                    </ul>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 <?php endforeach; ?>

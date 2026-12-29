@@ -1,12 +1,36 @@
-<?php include_once __DIR__ . '/../../partials/inventory-nav.php'; ?>
+<?php
+// Resolve role-based permissions with a session fallback for standalone view safety.
+$viewRole         = strtolower((string) ($_SESSION['role'] ?? ''));
+$canCreateProduct = $canCreateProduct ?? in_array($viewRole, ['admin', 'manager'], true);
+
+// Ensure a CSRF token is available for the create-product POST request.
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = (string) $_SESSION['csrf_token'];
+
+// Shared inventory navigation bar.
+include_once __DIR__ . '/../../partials/inventory-nav.php';
+?>
 
 <div class="product-create-page">
+    <!-- Page Header -->
     <div class="px-4 mb-3">
         <h4 class="widget-title fw-semibold text-dark mb-0">Add New Product</h4>
         <p class="widget-subtitle text-muted mb-0">
             Create a catalog entry, set unit pricing and tax, and attach an optional photo.
         </p>
     </div>
+
+    <!-- Role Warning Banner -->
+    <?php if (!$canCreateProduct): ?>
+        <div class="alert alert-warning rounded-4 border-0 d-flex align-items-center gap-2 mb-4" role="alert">
+            <i class="bi bi-shield-lock-fill"></i>
+            <span>Your current role cannot create new products.</span>
+        </div>
+    <?php endif; ?>
+
+    <!-- General / Server Error Alert -->
     <?php if (!empty($errors['general'])): ?>
         <div class="alert alert-danger rounded-4 border-0 d-flex align-items-center gap-2 mb-4" role="alert">
             <i class="bi bi-exclamation-octagon-fill"></i>
@@ -14,10 +38,14 @@
         </div>
     <?php endif; ?>
 
-    <form action="" method="POST" enctype="multipart/form-data" novalidate id="createProductForm">
+    <form action="/inventory/create" method="POST" enctype="multipart/form-data" novalidate id="createProductForm">
+        <!-- CSRF Token Required by Controller -->
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+
         <div class="row g-4 align-items-start">
             <!-- Left Column: Core Details, Identifiers & Pricing -->
             <div class="col-lg-8">
+                <!-- Product Details Card -->
                 <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                     <div class="card-header widget-header bg-white border-bottom py-3 px-4">
                         <h6 class="fw-semibold text-dark mb-0">Product Details</h6>
@@ -35,6 +63,7 @@
                                     class="form-control product-input rounded-3 <?php echo !empty($errors['name']) ? 'is-invalid' : ''; ?>"
                                     value="<?php echo htmlspecialchars((string) ($name ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="e.g. Wireless Barcode Scanner"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                     required
                                 >
                                 <?php if (!empty($errors['name'])): ?>
@@ -52,13 +81,17 @@
                                     id="productCategory"
                                     name="category_id"
                                     class="form-select product-input rounded-3 <?php echo !empty($errors['category']) ? 'is-invalid' : ''; ?>"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                     required
                                 >
                                     <option value="">Select category</option>
-                                    <?php foreach ($categories ?? [] as $cat): ?>
+                                    <?php foreach (($categories ?? []) as $cat): ?>
                                         <?php
-                                        $catId = (int) ($cat['id'] ?? 0);
-                                        $catName = (string) ($cat['name'] ?? '');
+                                        if (!is_array($cat)) {
+                                            continue;
+                                        }
+                                        $catId   = (int) ($cat['id'] ?? 0);
+                                        $catName = (string) ($cat['name'] ?? $cat['Category_Name'] ?? '');
                                         ?>
                                         <option
                                             value="<?php echo $catId; ?>"
@@ -86,6 +119,7 @@
                                     class="form-control product-input rounded-3 text-uppercase <?php echo !empty($errors['sku']) ? 'is-invalid' : ''; ?>"
                                     value="<?php echo htmlspecialchars((string) ($sku ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="Auto-generated if blank"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
                                 <?php if (!empty($errors['sku'])): ?>
                                     <div class="invalid-feedback">
@@ -105,6 +139,7 @@
                                     class="form-control product-input rounded-3"
                                     value="<?php echo htmlspecialchars((string) ($barcode ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="Optional scan code"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
                             </div>
 
@@ -119,6 +154,7 @@
                                     class="form-control product-input rounded-3"
                                     value="<?php echo htmlspecialchars((string) ($brand ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="e.g. Epson, Anker"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
                             </div>
 
@@ -130,9 +166,10 @@
                                     id="productUnit"
                                     name="unit"
                                     class="form-select product-input rounded-3"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
                                     <?php
-                                    $units = ['pc' => 'Piece (pc)', 'box' => 'Box', 'pack' => 'Pack', 'kg' => 'Kilogram (kg)', 'g' => 'Gram (g)', 'L' => 'Liter (L)', 'mL' => 'Milliliter (mL)'];
+                                    $units       = ['pc' => 'Piece (pc)', 'box' => 'Box', 'pack' => 'Pack', 'kg' => 'Kilogram (kg)', 'g' => 'Gram (g)', 'L' => 'Liter (L)', 'mL' => 'Milliliter (mL)'];
                                     $currentUnit = (string) ($unit ?? 'pc');
                                     foreach ($units as $val => $label):
                                     ?>
@@ -154,6 +191,7 @@
                                     class="form-control product-input rounded-3"
                                     value="<?php echo htmlspecialchars((string) ($packSize ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="e.g. 24 x 330mL, 500g"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
                             </div>
 
@@ -167,12 +205,14 @@
                                     class="form-control product-input rounded-3"
                                     rows="4"
                                     placeholder="Optional notes, specs, packaging details, or supplier reference..."
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 ><?php echo htmlspecialchars((string) ($description ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
                             </div>
                         </div>
                     </div>
                 </div>
 
+                <!-- Pricing & Inventory Card -->
                 <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden">
                     <div class="card-header widget-header bg-white border-bottom py-3 px-4">
                         <h6 class="fw-semibold text-dark mb-0">Pricing &amp; Inventory</h6>
@@ -194,6 +234,7 @@
                                         class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['cost']) ? 'is-invalid' : ''; ?>"
                                         value="<?php echo htmlspecialchars((string) ($cost ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
+                                        <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                         required
                                     >
                                     <?php if (!empty($errors['cost'])): ?>
@@ -219,6 +260,7 @@
                                         class="form-control product-input rounded-end-3 tabular-nums <?php echo !empty($errors['price']) ? 'is-invalid' : ''; ?>"
                                         value="<?php echo htmlspecialchars((string) ($price ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
+                                        <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                         required
                                     >
                                     <?php if (!empty($errors['price'])): ?>
@@ -241,6 +283,7 @@
                                     class="form-control product-input rounded-3 tabular-nums <?php echo !empty($errors['stock']) ? 'is-invalid' : ''; ?>"
                                     value="<?php echo htmlspecialchars((string) ($stock ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="0"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                     required
                                 >
                                 <?php if (!empty($errors['stock'])): ?>
@@ -262,6 +305,7 @@
                                     class="form-control product-input rounded-3 tabular-nums"
                                     value="<?php echo htmlspecialchars((string) ($reorderLevel ?? 10), ENT_QUOTES, 'UTF-8'); ?>"
                                     placeholder="10"
+                                    <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                 >
                             </div>
 
@@ -280,6 +324,7 @@
                                         class="form-control product-input rounded-start-3 tabular-nums"
                                         value="<?php echo htmlspecialchars((string) ($taxRate ?? 0), ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="0.00"
+                                        <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                                     >
                                     <span class="input-group-text product-addon rounded-end-3">%</span>
                                 </div>
@@ -291,6 +336,7 @@
 
             <!-- Right Column: Media Upload & Live Margin Preview -->
             <div class="col-lg-4">
+                <!-- Product Media Card -->
                 <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                     <div class="card-header widget-header bg-white border-bottom py-3 px-4">
                         <h6 class="fw-semibold text-dark mb-0">Product Media</h6>
@@ -305,14 +351,15 @@
                                 Click to upload an image
                             </span>
                             <span class="text-muted upload-hint">
-                                PNG, JPG, or WEBP recommended
+                                PNG, JPG, WEBP, or GIF recommended
                             </span>
                             <input
                                 type="file"
                                 id="productImage"
                                 name="pimg"
-                                accept="image/*"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
                                 class="d-none"
+                                <?php echo !$canCreateProduct ? 'disabled' : ''; ?>
                             >
                         </label>
                         <?php if (!empty($errors['pimg'])): ?>
@@ -323,6 +370,7 @@
                     </div>
                 </div>
 
+                <!-- Pricing Summary Card -->
                 <div class="card widget-card border-0 rounded-4 bg-white overflow-hidden mb-4">
                     <div class="card-header widget-header bg-white border-bottom py-3 px-4">
                         <h6 class="fw-semibold text-dark mb-0">Pricing Summary</h6>
@@ -347,8 +395,13 @@
                     </div>
                 </div>
 
+                <!-- Actions -->
                 <div class="d-flex flex-column gap-2">
-                    <button type="submit" name="add" class="btn btn-dark rounded-3 py-2 fw-semibold">
+                    <button type="submit"
+                            name="add"
+                            id="saveProductBtn"
+                            class="btn btn-dark rounded-3 py-2 fw-semibold"
+                            <?php echo !$canCreateProduct ? 'disabled' : ''; ?>>
                         <i class="bi bi-check2 me-1"></i> Save Product
                     </button>
                     <a href="/inventory" class="btn filter-trigger rounded-3 py-2 justify-content-center">

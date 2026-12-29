@@ -1,6 +1,19 @@
-<?php include_once __DIR__ . '/../../partials/inventory-nav.php'; ?>
-
 <?php
+// Resolve role-based permissions with a session fallback so the view stays safe if rendered standalone.
+$viewRole          = strtolower((string) ($_SESSION['role'] ?? ''));
+$canCreateCategory = $canCreateCategory ?? in_array($viewRole, ['admin', 'manager'], true);
+$canDeleteCategory = $canDeleteCategory ?? ($viewRole === 'admin');
+
+// Ensure a CSRF token is available for create and delete POST forms.
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = (string) $_SESSION['csrf_token'];
+
+// Shared inventory navigation bar.
+include_once __DIR__ . '/../../partials/inventory-nav.php';
+
+// Normalize pagination bounds and counts safely.
 $totalCategories = (int) ($totalCategories ?? (is_array($categories ?? null) ? count($categories) : 0));
 $perPage         = max(1, (int) ($perPage ?? 10));
 $currentPage     = max(1, (int) ($currentPage ?? 1));
@@ -9,6 +22,7 @@ $offset          = max(0, (int) ($offset ?? 0));
 $showingFrom     = $totalCategories > 0 ? ($offset + 1) : 0;
 $showingTo       = $totalCategories > 0 ? min($totalCategories, $offset + count($categories ?? [])) : 0;
 
+// Preserve active query parameters when generating pagination links.
 $buildPageUrl = static function (int $page): string {
     $params = $_GET;
     $params['page'] = $page;
@@ -18,6 +32,43 @@ $buildPageUrl = static function (int $page): string {
 $windowStart = max(1, $currentPage - 2);
 $windowEnd   = min($totalPages, $currentPage + 2);
 ?>
+
+<!-- One-time flash alerts for category mutations and list-load failures -->
+<?php if (!empty($flashSuccess)): ?>
+    <div class="alert alert-success border rounded-3 d-flex align-items-center justify-content-between gap-3 px-4 py-3 mb-3 inventory-alert-success js-inventory-alert"
+         role="alert">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="inventory-alert-icon rounded-2 d-flex align-items-center justify-content-center flex-shrink-0">
+                <i class="bi bi-check-circle-fill"></i>
+            </div>
+            <div class="small fw-medium text-dark mb-0">
+                <?php echo htmlspecialchars((string) $flashSuccess, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        </div>
+        <button type="button"
+                class="btn-close shadow-none flex-shrink-0"
+                data-bs-dismiss="alert"
+                aria-label="Dismiss alert"></button>
+    </div>
+<?php endif; ?>
+
+<?php if (!empty($flashError)): ?>
+    <div class="alert alert-danger border rounded-3 d-flex align-items-center justify-content-between gap-3 px-4 py-3 mb-3 js-inventory-alert"
+         role="alert">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="inventory-alert-icon rounded-2 d-flex align-items-center justify-content-center flex-shrink-0">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+            </div>
+            <div class="small fw-medium text-dark mb-0">
+                <?php echo htmlspecialchars((string) $flashError, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        </div>
+        <button type="button"
+                class="btn-close shadow-none flex-shrink-0"
+                data-bs-dismiss="alert"
+                aria-label="Dismiss alert"></button>
+    </div>
+<?php endif; ?>
 
 <div class="row g-4 align-items-start"
      data-category-page="1">
@@ -35,13 +86,22 @@ $windowEnd   = min($totalPages, $currentPage + 2);
             </div>
 
             <div class="card-body p-4">
+                <?php if (!$canCreateCategory): ?>
+                    <div class="alert alert-warning rounded-3 border border-warning-subtle bg-warning-subtle text-dark small mb-3 py-2 px-3" role="alert">
+                        Your current role cannot create categories.
+                    </div>
+                <?php endif; ?>
+
                 <?php if (!empty($errors['general'])): ?>
                     <div class="alert alert-danger rounded-3 border border-danger-subtle bg-danger-subtle text-danger small mb-3 py-2 px-3" role="alert">
                         <?php echo htmlspecialchars((string) $errors['general'], ENT_QUOTES, 'UTF-8'); ?>
                     </div>
                 <?php endif; ?>
 
-                <form action="" method="POST" novalidate>
+                <form action="/category" method="POST" novalidate>
+                    <!-- CSRF token required by CategoryController POST handlers -->
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+
                     <div class="mb-3">
                         <label for="categoryNameInput" class="form-label small fw-medium text-dark">
                             Category Name
@@ -52,6 +112,7 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                class="form-control category-input rounded-3 <?php echo !empty($errors['category']) ? 'is-invalid' : ''; ?>"
                                value="<?php echo htmlspecialchars((string) ($categoryName ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
                                placeholder="e.g. Beverages"
+                               <?php echo !$canCreateCategory ? 'disabled' : ''; ?>
                                required
                                autofocus>
                         <?php if (!empty($errors['category'])): ?>
@@ -69,7 +130,8 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                   name="description"
                                   rows="2"
                                   class="form-control category-input rounded-3"
-                                  placeholder="Short notes for this group"><?php echo htmlspecialchars((string) ($_POST['description'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+                                  placeholder="Short notes for this group"
+                                  <?php echo !$canCreateCategory ? 'disabled' : ''; ?>><?php echo htmlspecialchars((string) ($description ?? $_POST['description'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
                     </div>
 
                     <div class="mb-4">
@@ -80,8 +142,9 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                id="categorySortOrderInput"
                                name="sort_order"
                                class="form-control category-input rounded-3 tabular-nums"
-                               value="<?php echo (int) ($_POST['sort_order'] ?? 0); ?>"
-                               min="0">
+                               value="<?php echo (int) ($sortOrder ?? $_POST['sort_order'] ?? 0); ?>"
+                               min="0"
+                               <?php echo !$canCreateCategory ? 'disabled' : ''; ?>>
                     </div>
 
                     <div class="d-flex align-items-center gap-2">
@@ -92,7 +155,8 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                         </button>
                         <button type="submit"
                                 name="add"
-                                class="btn btn-sm btn-dark rounded-3 w-50 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2">
+                                class="btn btn-sm btn-dark rounded-3 w-50 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
+                                <?php echo !$canCreateCategory ? 'disabled' : ''; ?>>
                             <i class="bi bi-plus-lg"></i>
                             <span>Add Category</span>
                         </button>
@@ -134,7 +198,9 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                     <th class="ps-4 text-center category-col-index">#</th>
                                     <th>Category Name</th>
                                     <th>Date Added</th>
-                                    <th class="pe-4 text-end category-col-actions">Actions</th>
+                                    <?php if ($canDeleteCategory): ?>
+                                        <th class="pe-4 text-end category-col-actions">Actions</th>
+                                    <?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody>
@@ -147,10 +213,10 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                     $initial    = strtoupper(mb_substr(trim($catName), 0, 1)) ?: 'C';
                                     $rowNumber  = $offset + ($count++);
 
-                                    $rawDate    = (string) ($cat['created_at'] ?? '');
-                                    $ts         = $rawDate !== '' ? strtotime($rawDate) : false;
-                                    $dateLabel  = $ts !== false ? date('M j, Y', $ts) : '—';
-                                    $timeLabel  = $ts !== false ? date('g:i A', $ts) : '';
+                                    $rawDate   = (string) ($cat['created_at'] ?? '');
+                                    $dt        = $rawDate !== '' ? date_create($rawDate) : false;
+                                    $dateLabel = $dt !== false ? $dt->format('M j, Y') : '—';
+                                    $timeLabel = $dt !== false ? $dt->format('g:i A') : '';
                                     ?>
                                     <tr>
                                         <td class="ps-4 text-center text-muted fw-medium tabular-nums">
@@ -183,19 +249,22 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                                 </div>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="pe-4 text-end">
-                                            <form method="POST" class="d-inline js-category-delete-form">
-                                                <input type="hidden" name="category_id" value="<?php echo $catId; ?>">
-                                                <input type="hidden" name="delete" value="1">
-                                                <button type="button"
-                                                        class="btn btn-sm category-delete-btn rounded-3 px-2 py-1 inv-tip js-delete-category"
-                                                        data-tip="Delete category"
-                                                        data-category-name="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
-                                                        aria-label="Delete category">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </form>
-                                        </td>
+                                        <?php if ($canDeleteCategory): ?>
+                                            <td class="pe-4 text-end">
+                                                <form method="POST" action="/category" class="d-inline js-category-delete-form">
+                                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+                                                    <input type="hidden" name="category_id" value="<?php echo $catId; ?>">
+                                                    <input type="hidden" name="delete" value="1">
+                                                    <button type="button"
+                                                            class="btn btn-sm category-delete-btn rounded-3 px-2 py-1 inv-tip js-delete-category"
+                                                            data-tip="Delete category"
+                                                            data-category-name="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
+                                                            aria-label="Delete category">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -212,9 +281,9 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                             $initial    = strtoupper(mb_substr(trim($catName), 0, 1)) ?: 'C';
                             $rowNumber  = $offset + ($count++);
 
-                            $rawDate    = (string) ($cat['created_at'] ?? '');
-                            $ts         = $rawDate !== '' ? strtotime($rawDate) : false;
-                            $logLabel   = $ts !== false ? date('M j, Y · g:i A', $ts) : 'No date log';
+                            $rawDate  = (string) ($cat['created_at'] ?? '');
+                            $dt       = $rawDate !== '' ? date_create($rawDate) : false;
+                            $logLabel = $dt !== false ? $dt->format('M j, Y · g:i A') : 'No date log';
                             ?>
                             <div class="category-mobile-card rounded-3 border p-3 bg-white d-flex align-items-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3 min-w-0">
@@ -231,16 +300,19 @@ $windowEnd   = min($totalPages, $currentPage + 2);
                                     </div>
                                 </div>
 
-                                <form method="POST" class="d-inline js-category-delete-form flex-shrink-0">
-                                    <input type="hidden" name="category_id" value="<?php echo $catId; ?>">
-                                    <input type="hidden" name="delete" value="1">
-                                    <button type="button"
-                                            class="btn btn-sm category-delete-btn rounded-3 px-2 py-2 js-delete-category"
-                                            data-category-name="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
-                                            aria-label="Delete category">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
+                                <?php if ($canDeleteCategory): ?>
+                                    <form method="POST" action="/category" class="d-inline js-category-delete-form flex-shrink-0">
+                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <input type="hidden" name="category_id" value="<?php echo $catId; ?>">
+                                        <input type="hidden" name="delete" value="1">
+                                        <button type="button"
+                                                class="btn btn-sm category-delete-btn rounded-3 px-2 py-2 js-delete-category"
+                                                data-category-name="<?php echo htmlspecialchars($catName, ENT_QUOTES, 'UTF-8'); ?>"
+                                                aria-label="Delete category">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>

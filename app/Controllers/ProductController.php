@@ -1,34 +1,93 @@
 <?php
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+declare(strict_types=1);
 
+// Load database connection, access guard, error renderer, and models.
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../Middleware/AuthGuard.php';
+require_once __DIR__ . '/../Helpers/HttpError.php';
 require_once __DIR__ . '/../Models/Product.php';
 require_once __DIR__ . '/../Models/Category.php';
 
-$productModel = new Product($pdo);
-$categoryModel = new Category($pdo);
+// Enforce authentication and restrict product creation to admin and manager roles.
+AuthGuard::enforce(['admin', 'manager'], '/');
 
-$errors = [];
-$name = $sku = $barcode = $brand = $packSize = $description = '';
-$categoryId = 0;
-$unit = 'pc';
-$price = $cost = 0.0;
-$taxRate = 0.0;
-$stock = 0;
+// Resolve current role and action permissions.
+$currentRole      = AuthGuard::currentRole();
+$canCreateProduct = in_array($currentRole, ['admin', 'manager'], true);
+
+if (!$canCreateProduct) {
+    HttpError::render(403);
+}
+
+// Constant-time CSRF token check for POST submissions.
+$verifyCsrf = static function (): bool {
+    $sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
+    $postedToken  = (string) ($_POST['csrf_token'] ?? '');
+    return $sessionToken !== '' && $postedToken !== '' && hash_equals($sessionToken, $postedToken);
+};
+
+// Generate a short reference ID for logs and user-safe error messages.
+$makeErrorRef = static function (): string {
+    return 'PRD-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
+};
+
+// Initialize models with error handling.
+$productModel  = null;
+$categoryModel = null;
+
+try {
+    if (!isset($pdo) || !($pdo instanceof PDO)) {
+        throw new RuntimeException('Database connection is not initialized.');
+    }
+
+    $productModel  = new Product($pdo);
+    $categoryModel = new Category($pdo);
+} catch (Throwable $e) {
+    $refId = $makeErrorRef();
+    error_log("ProductCreateController init error [{$refId}]: " . $e->getMessage());
+    HttpError::render(503, 'Inventory database connection is currently unavailable.', $refId);
+}
+
+// Form defaults and validation state.
+$errors       = [];
+$name         = '';
+$sku          = '';
+$barcode      = '';
+$brand        = '';
+$packSize     = '';
+$description  = '';
+$categoryId   = 0;
+$unit         = 'pc';
+$price        = 0.0;
+$cost         = 0.0;
+$taxRate      = 0.0;
+$stock        = 0;
 $reorderLevel = 10;
 
-$categories = $categoryModel->getAll();
+// Load categories for the form selector.
+$categories = [];
+try {
+    $categories = $categoryModel->getAll();
+} catch (Throwable $e) {
+    $refId = $makeErrorRef();
+    error_log("ProductCreateController category load error [{$refId}]: " . $e->getMessage());
+    $errors['general'] = "Unable to load product categories right now (Ref: {$refId}).";
+}
 
+// Handle POST requests (back navigation or new product creation).
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['back'])) {
         header('Location: /inventory');
         exit();
     }
 
+    if (!$verifyCsrf()) {
+        HttpError::render(403, 'Invalid or expired form token. Please refresh and try again.');
+    }
+
     if (isset($_POST['add'])) {
+        // Normalize and validate submitted fields.
         $name         = trim((string) ($_POST['name'] ?? ''));
         $categoryId   = (int) ($_POST['category_id'] ?? $_POST['category'] ?? 0);
         $sku          = strtoupper(trim((string) ($_POST['sku'] ?? '')));
@@ -49,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($sku === '') {
             $slugPart = strtoupper(substr((string) preg_replace('/[^A-Za-z0-9]+/', '', $name), 0, 8));
-            $sku = 'SKU-' . ($slugPart !== '' ? $slugPart : 'ITEM') . '-' . random_int(100, 999);
+            $sku      = 'SKU-' . ($slugPart !== '' ? $slugPart : 'ITEM') . '-' . random_int(100, 999);
         }
         if ($categoryId <= 0) {
             $errors['category'] = 'Category is required.';
@@ -64,24 +123,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors['stock'] = 'Stock cannot be negative.';
         }
 
+        // Validate and move optional product image using real MIME detection.
         $imageProduct = '';
+        $uploadDir    = __DIR__ . '/../../public/images/products/uploads/';
+        $destPath     = '';
+
         if (isset($_FILES['pimg']) && (int) ($_FILES['pimg']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-            $fileTmpPath = (string) $_FILES['pimg']['tmp_name'];
-            $fileName = (string) $_FILES['pimg']['name'];
-            $uploadDir = __DIR__ . '/../../public/images/products/uploads/';
+            try {
+                if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+                    throw new RuntimeException('Unable to create upload directory.');
+                }
 
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
+                $fileTmpPath  = (string) $_FILES['pimg']['tmp_name'];
+                $finfo        = new finfo(FILEINFO_MIME_TYPE);
+                $mimeType     = $finfo->file($fileTmpPath);
+                $allowedMimes = [
+                    'image/jpeg' => 'jpg',
+                    'image/png'  => 'png',
+                    'image/webp' => 'webp',
+                    'image/gif'  => 'gif',
+                ];
 
-            $safeBase = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($fileName));
-            $newFileName = uniqid('prod_', true) . '_' . $safeBase;
-            $destPath = $uploadDir . $newFileName;
+                if (!isset($allowedMimes[$mimeType])) {
+                    $errors['pimg'] = 'Only JPG, PNG, WEBP, or GIF images are allowed.';
+                } else {
+                    $newFileName = uniqid('prod_', true) . '.' . $allowedMimes[$mimeType];
+                    $destPath    = $uploadDir . $newFileName;
 
-            if (move_uploaded_file($fileTmpPath, $destPath)) {
-                $imageProduct = $newFileName;
-            } else {
-                $errors['pimg'] = 'Failed to upload product image.';
+                    if (move_uploaded_file($fileTmpPath, $destPath)) {
+                        $imageProduct = $newFileName;
+                    } else {
+                        $errors['pimg'] = 'Failed to upload product image.';
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('Product image upload error: ' . $e->getMessage());
+                $errors['pimg'] = 'Failed to process product image.';
             }
         }
 
@@ -127,17 +204,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['inventory_flash_success'] = "Added \"{$displayName}\" to inventory.";
                 header('Location: /inventory');
                 exit();
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                if ($destPath !== '' && is_file($destPath)) {
+                    @unlink($destPath);
+                }
+
+                if ((int) $e->getCode() === 23000) {
+                    $errors['sku'] = 'A product with this SKU or barcode already exists.';
+                } else {
+                    $refId = $makeErrorRef();
+                    error_log("Product create DB error [{$refId}]: " . $e->getMessage());
+                    $errors['general'] = "Unable to save product right now (Ref: {$refId}).";
+                }
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                $errors['general'] = $e->getMessage();
+                if ($destPath !== '' && is_file($destPath)) {
+                    @unlink($destPath);
+                }
+
+                $refId = $makeErrorRef();
+                error_log("Product create error [{$refId}]: " . $e->getMessage());
+                $errors['general'] = "Unable to save product right now (Ref: {$refId}).";
             }
         }
     }
 }
 
-$pageTitle = 'Add New Product - Store Portal';
+// Render the create view inside the shared layout.
+$pageTitle   = 'Add New Product - Store Portal';
 $contentView = realpath(__DIR__ . '/../../resources/views/pages/inventory/create.php');
+
+if ($contentView === false || !is_file($contentView)) {
+    HttpError::render(500, 'Product create view is missing on the server.');
+}
 
 require_once __DIR__ . '/../../resources/views/layouts/app.php';

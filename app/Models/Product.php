@@ -83,17 +83,20 @@ class Product {
                 LEFT JOIN categories c ON c.id = p.category_id"
                 . $where .
                 " ORDER BY p.id DESC
-                  LIMIT :limit OFFSET :offset";
+                LIMIT ? OFFSET ?";
 
         $stmt = $this->db->prepare($sql);
-        foreach ($params as $index => $param) {
-            $stmt->bindValue($index + 1, $param, is_int($param) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        $index = 1;
+
+        foreach ($params as $param) {
+            $stmt->bindValue($index++, $param, is_int($param) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
-        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
-        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+
+        $stmt->bindValue($index++, $limit, PDO::PARAM_INT);
+        $stmt->bindValue($index, $offset, PDO::PARAM_INT);
         $stmt->execute();
 
-        return $stmt->fetchAll();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function findById(int $id): ?array {
