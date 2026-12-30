@@ -50,4 +50,4 @@ Follow these steps to run the project locally.
 ### Installation
 1. Clone the repository
 ```bash
-git clone https://github.com/rtch-cntlls/Inventory-and-Point-of-Sale.git
+git clone https://github.com/rtch-cntlls/Inventory-and-PointOfSale.git
